@@ -469,7 +469,7 @@ fun ItineraryResultScreen(
                                             kotlinx.coroutines.delay(if (autoRetryCount == 1) 1500L else 3000L)
                                             `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
                                             imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
-                                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                            // Keep active rate-limit cooldown intact on auto-retry; only manual Retry resets it
                                             isPendingAutoRetry = false
                                             loadFailed = false
                                             isLoading = true

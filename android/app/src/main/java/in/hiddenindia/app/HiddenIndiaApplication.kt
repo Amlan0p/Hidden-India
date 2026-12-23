@@ -50,7 +50,8 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         val dispatcher = Dispatcher().apply {
             maxRequests = 32
-            maxRequestsPerHost = 4
+            // Higher limit lets proxy-offloaded calls bypass the original Wikimedia host queue
+            maxRequestsPerHost = 8
         }
 
         // Prefer IPv4 addresses first while keeping IPv6 as fallback (avoids Indian carrier IPv6 stalls)
@@ -132,10 +133,9 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
  * Fetches Wikimedia/Unsplash images directly from the CDN edge first for lowest latency.
  *
  * Wikimedia Commons enforces per-IP rate limits (HTTP 429 + Retry-After ~11s) on cold
- * thumbnail requests. When a 429 hits, this sets a short directCooldownUntilMs so other
- * queued images immediately offload to /api/image-proxy (separate server IP + cache)
- * instead of slamming the rate-limited device IP. If the proxy itself fails or times out,
- * proxyDisabledUntilMs protects against stalling on a sleeping Render backend.
+ * thumbnail requests. Direct Wikimedia calls are gated by a Semaphore(4) while the
+ * OkHttp Dispatcher allows 8 per host so requests offloaded to /api/image-proxy during
+ * a 429 cooldown run immediately without waiting behind the original Wikimedia host queue.
  */
 class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
     companion object {
@@ -143,6 +143,7 @@ class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
         private const val PROXY_COOLDOWN_MS = 60_000L
         private const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10_000L
         private const val MAX_RATE_LIMIT_COOLDOWN_MS = 15_000L
+        private val directLimiter = java.util.concurrent.Semaphore(4, true)
         @Volatile private var proxyDisabledUntilMs = 0L
         @Volatile private var directCooldownUntilMs = 0L
 
@@ -209,10 +210,15 @@ class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
             tryProxy()?.let { return it }
         }
 
-        // 1. Direct CDN fetch (fast path)
+        // 1. Direct CDN fetch (fast path), gated to 4 concurrent calls to avoid 429 bursts
         var directResponse: Response? = null
         var directError: IOException? = null
+        var acquired = false
         try {
+            if (isProxyEligible) {
+                directLimiter.acquire()
+                acquired = true
+            }
             directResponse = chain.proceed(originalRequest)
             if (directResponse.isSuccessful) {
                 return directResponse
@@ -232,6 +238,8 @@ class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
         } catch (e: IOException) {
             directError = e
             if (chain.call().isCanceled()) throw e
+        } finally {
+            if (acquired) directLimiter.release()
         }
 
         // 2. Fallback to backend image proxy (separate IP + server cache)

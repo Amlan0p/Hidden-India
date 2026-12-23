@@ -134,7 +134,8 @@ fun DestinationPickerSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             DestinationPickerThumbnail(
-                                url = dest.listImage,
+                                destinationId = dest.id,
+                                fallbackUrl = dest.listImage,
                                 contentDescription = dest.name,
                                 modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
                             )
@@ -155,22 +156,27 @@ fun DestinationPickerSheet(
 
 @Composable
 fun DestinationPickerThumbnail(
-    url: String?,
+    destinationId: String?,
+    fallbackUrl: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var isLoading by remember(url) { mutableStateOf(!url.isNullOrBlank()) }
-    var hasError by remember(url) { mutableStateOf(false) }
-    var autoRetryCount by remember(url) { mutableStateOf(0) }
-    var retryNonce by remember(url) { mutableStateOf(0) }
-    var isPendingRetry by remember(url) { mutableStateOf(false) }
+    val assetUri = remember(destinationId) {
+        if (!destinationId.isNullOrBlank()) "file:///android_asset/cover_thumbs/$destinationId.webp" else null
+    }
+    var assetFailed by remember(destinationId) { mutableStateOf(assetUri == null) }
+    var isLoading by remember(destinationId, fallbackUrl) { mutableStateOf(false) }
+    var hasError by remember(destinationId, fallbackUrl) { mutableStateOf(false) }
+    var autoRetryCount by remember(destinationId, fallbackUrl) { mutableStateOf(0) }
+    var retryNonce by remember(destinationId, fallbackUrl) { mutableStateOf(0) }
+    var isPendingRetry by remember(destinationId, fallbackUrl) { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(isPendingRetry, autoRetryCount) {
         if (isPendingRetry) {
-            kotlinx.coroutines.delay(if (autoRetryCount == 1) 1200L else 2500L)
-            url?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
-            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+            kotlinx.coroutines.delay(if (autoRetryCount == 1) 1500L else 3000L)
+            fallbackUrl?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
+            // Do NOT reset directCooldownUntilMs on auto-retry so 429 offload stays active
             isPendingRetry = false
             hasError = false
             isLoading = true
@@ -182,10 +188,27 @@ fun DestinationPickerThumbnail(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (!url.isNullOrBlank() && !hasError) {
-            val request = remember(url, retryNonce) {
+        if (!assetFailed && assetUri != null) {
+            // Instant 0ms local WebP thumbnail bundled in assets/cover_thumbs/
+            AsyncImage(
+                model = remember(assetUri) {
+                    coil.request.ImageRequest.Builder(context)
+                        .data(assetUri)
+                        .crossfade(false)
+                        .build()
+                },
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+                onError = {
+                    assetFailed = true
+                    isLoading = !fallbackUrl.isNullOrBlank()
+                }
+            )
+        } else if (!fallbackUrl.isNullOrBlank() && !hasError) {
+            val request = remember(fallbackUrl, retryNonce) {
                 coil.request.ImageRequest.Builder(context)
-                    .data(url)
+                    .data(fallbackUrl)
                     .size(160, 160)
                     .allowRgb565(true)
                     .crossfade(120)
@@ -209,7 +232,7 @@ fun DestinationPickerThumbnail(
                 },
                 onError = {
                     isLoading = false
-                    if (autoRetryCount < 2 && !`in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(url)) {
+                    if (autoRetryCount < 2 && !`in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(fallbackUrl)) {
                         autoRetryCount++
                         isPendingRetry = true
                         hasError = true
@@ -219,13 +242,13 @@ fun DestinationPickerThumbnail(
                 }
             )
         }
-        if (isLoading || isPendingRetry) {
+        if (assetFailed && (isLoading || isPendingRetry)) {
             androidx.compose.material3.CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.primary
             )
-        } else if (url.isNullOrBlank() || hasError) {
+        } else if (assetFailed && (fallbackUrl.isNullOrBlank() || hasError)) {
             Icon(
                 imageVector = androidx.compose.material.icons.Icons.Filled.Place,
                 contentDescription = null,

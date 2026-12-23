@@ -129,7 +129,7 @@ fun WikiVerifiedImage(
         if (isPendingAutoRetry) {
             delay(if (autoRetryCount == 1) 1500L else 3000L)
             imageResult?.let { ImageRepository.clearFailure(it) }
-            SmartImageFetchInterceptor.resetProxyCooldown()
+            // Keep active rate-limit cooldown intact on auto-retry; only manual Retry resets it
             isPendingAutoRetry = false
             hasLoadError = false
             retryTrigger++
