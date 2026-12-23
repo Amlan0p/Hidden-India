@@ -9,7 +9,14 @@ import { buildGroundedPlan, mergeLlmWording, skeletonForPrompt } from './server/
 import { cleanChatText, findMentionedDestination, destinationContext } from './server/chatFormat';
 import { getLanguageByName, LOCALIZED_FALLBACKS } from './src/data/languages';
 import { authRouter, attachUser, AuthedRequest } from './server/authRoutes';
-import { getConversations, getConversation, upsertConversation, deleteConversation } from './server/db';
+import {
+  initDb,
+  seedDemoAccount,
+  getConversations,
+  getConversation,
+  upsertConversation,
+  deleteConversation,
+} from './server/db';
 
 dotenv.config({ override: true });
 
@@ -1468,58 +1475,74 @@ interface ServerConversation {
   messages: ServerConversationMessage[];
 }
 
-// Conversations are persisted in SQLite (see server/db.ts) instead of an
-// in-memory object, so chat history survives server restarts and rebuilds.
+// Conversations are persisted in PostgreSQL (see server/db.ts) so chat history
+// survives server restarts and redeploys.
 
 // GET all conversations for a specific authenticated user
-app.get('/api/users/:userId/conversations', (req: Request, res: Response) => {
-  const { userId } = req.params;
-  if (!userId) {
-    return res.status(400).json({ error: 'User ID is required' });
+app.get('/api/users/:userId/conversations', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) {
+      return res.status(400).json({ error: 'User ID is required' });
+    }
+    const conversations = await getConversations(userId);
+    res.json({ conversations });
+  } catch (err) {
+    next(err);
   }
-  const conversations = getConversations(userId);
-  res.json({ conversations });
 });
 
 // GET a single conversation for a user (strict ownership check)
-app.get('/api/users/:userId/conversations/:conversationId', (req: Request, res: Response) => {
-  const { userId, conversationId } = req.params;
-  const conv = getConversation(userId, conversationId);
+app.get('/api/users/:userId/conversations/:conversationId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId, conversationId } = req.params;
+    const conv = await getConversation(userId, conversationId);
 
-  if (!conv) {
-    return res.status(404).json({ error: 'Conversation not found or unauthorized' });
+    if (!conv) {
+      return res.status(404).json({ error: 'Conversation not found or unauthorized' });
+    }
+    res.json({ conversation: conv });
+  } catch (err) {
+    next(err);
   }
-  res.json({ conversation: conv });
 });
 
 // POST / Save / Update a conversation for a specific user
-app.post('/api/users/:userId/conversations', (req: Request, res: Response) => {
-  const { userId } = req.params;
-  const convData = req.body as ServerConversation;
+app.post('/api/users/:userId/conversations', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+    const convData = req.body as ServerConversation;
 
-  if (!userId || !convData || !convData.conversationId) {
-    return res.status(400).json({ error: 'Invalid conversation payload' });
+    if (!userId || !convData || !convData.conversationId) {
+      return res.status(400).json({ error: 'Invalid conversation payload' });
+    }
+
+    // Enforce server-side user ownership: payload userId MUST match route userId
+    if (convData.userId && convData.userId !== userId) {
+      return res.status(403).json({ error: 'Forbidden: Cannot create or modify conversations for another user' });
+    }
+
+    const saved = await upsertConversation(userId, convData);
+    res.json({ success: true, conversation: saved });
+  } catch (err) {
+    next(err);
   }
-
-  // Enforce server-side user ownership: payload userId MUST match route userId
-  if (convData.userId && convData.userId !== userId) {
-    return res.status(403).json({ error: 'Forbidden: Cannot create or modify conversations for another user' });
-  }
-
-  const saved = upsertConversation(userId, convData);
-  res.json({ success: true, conversation: saved });
 });
 
 // DELETE a conversation for a user (strict ownership check)
-app.delete('/api/users/:userId/conversations/:conversationId', (req: Request, res: Response) => {
-  const { userId, conversationId } = req.params;
-  const deleted = deleteConversation(userId, conversationId);
+app.delete('/api/users/:userId/conversations/:conversationId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId, conversationId } = req.params;
+    const deleted = await deleteConversation(userId, conversationId);
 
-  if (!deleted) {
-    return res.status(404).json({ error: 'Conversation not found or already deleted' });
+    if (!deleted) {
+      return res.status(404).json({ error: 'Conversation not found or already deleted' });
+    }
+
+    res.json({ success: true, message: 'Conversation deleted successfully' });
+  } catch (err) {
+    next(err);
   }
-
-  res.json({ success: true, message: 'Conversation deleted successfully' });
 });
 
 // ----------------------------------------------------
@@ -1532,16 +1555,28 @@ app.get('/api/health', (req: Request, res: Response) => {
   res.json({ status: 'ok', service: 'Hidden India Backend', timestamp: new Date().toISOString() });
 });
 
+// Global error handler for async route failures
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('Unhandled API error:', err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'Internal server error.' });
+});
+
 // ----------------------------------------------------
 // Backend Server Startup
 // ----------------------------------------------------
 // This repository deploys the Node/Express API as a standalone backend.
 // The Android app is the frontend, so Render must not start Vite or try to
 // serve a web frontend from this process.
-function startServer() {
+async function startServer() {
+  await initDb();
+  await seedDemoAccount();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Hidden India backend API running at http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start Hidden India backend:', err);
+  process.exit(1);
+});
