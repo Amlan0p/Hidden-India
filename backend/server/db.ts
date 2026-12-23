@@ -1,85 +1,138 @@
-import { DatabaseSync } from 'node:sqlite';
-import path from 'path';
-import fs from 'fs';
+import pg from 'pg';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 
+const { Pool } = pg;
+
 // ----------------------------------------------------
-// Persistent SQLite database.
+// Persistent PostgreSQL database (Neon-ready).
 //
-// This file lives on disk at data/hidden-india.db and is NOT touched by
-// `npm run build` or `vite build` — those only compile src/ into dist/.
 // Accounts, sessions, favorites, saved itineraries, and Ask-the-Place
-// conversations all survive rebuilds and server restarts because they live
-// here instead of an in-memory object or the browser's localStorage.
-//
-// data/ is gitignored — delete data/hidden-india.db if you ever want to
-// reset the database to a clean slate.
+// conversations are stored in PostgreSQL configured via DATABASE_URL.
+// Call `await initDb()` once during server startup before serving requests.
 // ----------------------------------------------------
 
-const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : path.join(process.cwd(), 'data');
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+function getConnectionString(): string {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('DATABASE_URL is not set. Provide a PostgreSQL connection string (e.g. from Neon).');
+  }
+  // Strip sslmode / channel_binding so getSslConfig() is the single source of truth
+  // and works consistently across pg versions and Neon pooled/direct URLs.
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('channel_binding');
+    return parsed.toString();
+  } catch {
+    return url;
+  }
 }
 
-const DB_PATH = path.join(DATA_DIR, 'hidden-india.db');
-export const db = new DatabaseSync(DB_PATH);
+// SSL rules:
+//  - DATABASE_SSL=true / 1      -> verify TLS certificates (standard for Neon & managed Postgres)
+//  - DATABASE_SSL=no-verify     -> enable TLS without certificate verification
+//  - DATABASE_SSL=false / 0     -> disable TLS
+//  - unset (auto)               -> disable TLS for localhost / bare internal hostnames,
+//                                  enable verified TLS for remote hosts (e.g. *.neon.tech)
+function getSslConfig(connectionString: string): false | { rejectUnauthorized: boolean } {
+  const flag = (process.env.DATABASE_SSL || '').trim().toLowerCase();
+  if (flag === 'true' || flag === '1') return { rejectUnauthorized: true };
+  if (flag === 'no-verify') return { rejectUnauthorized: false };
+  if (flag === 'false' || flag === '0') return false;
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
+  try {
+    const { hostname } = new URL(connectionString);
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    const isInternal = !hostname.includes('.');
+    return isLocal || isInternal ? false : { rejectUnauthorized: true };
+  } catch {
+    return false;
+  }
+}
 
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
-    avatar TEXT,
-    role TEXT,
-    created_at TEXT NOT NULL
-  );
+let pool: pg.Pool | undefined;
 
-  CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
+export function getPool(): pg.Pool {
+  if (!pool) {
+    const connectionString = getConnectionString();
+    pool = new Pool({
+      connectionString,
+      ssl: getSslConfig(connectionString),
+      max: Number(process.env.DB_POOL_MAX) || 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 15000,
+    });
 
-  CREATE TABLE IF NOT EXISTS favorites (
-    user_id TEXT NOT NULL,
-    destination_id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, destination_id)
-  );
+    // Idle clients can disconnect when serverless Postgres (e.g. Neon) suspends.
+    pool.on('error', (err) => {
+      console.error('Unexpected PostgreSQL pool error:', err.message);
+    });
+  }
+  return pool;
+}
 
-  CREATE TABLE IF NOT EXISTS itineraries (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    destination_id TEXT NOT NULL,
-    destination_name TEXT NOT NULL,
-    payload TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
+export async function closeDb(): Promise<void> {
+  if (pool) {
+    const active = pool;
+    pool = undefined;
+    await active.end();
+  }
+}
 
-  CREATE TABLE IF NOT EXISTS conversations (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    destination_id TEXT,
-    destination_name TEXT,
-    title TEXT,
-    messages TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
+export async function initDb(): Promise<void> {
+  await getPool().query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      avatar TEXT,
+      role TEXT,
+      created_at TEXT NOT NULL
+    );
 
-  CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-  CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
-  CREATE INDEX IF NOT EXISTS idx_itineraries_user ON itineraries(user_id);
-  CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id);
-`);
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS favorites (
+      user_id TEXT NOT NULL,
+      destination_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, destination_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS itineraries (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      destination_id TEXT NOT NULL,
+      destination_name TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      destination_id TEXT,
+      destination_name TEXT,
+      title TEXT,
+      messages TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
+    CREATE INDEX IF NOT EXISTS idx_itineraries_user ON itineraries(user_id);
+    CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id);
+  `);
+}
 
 // ----------------------------------------------------
 // Types
@@ -107,36 +160,52 @@ export interface PublicUser {
 // ----------------------------------------------------
 // User queries
 // ----------------------------------------------------
-export function getUserByEmail(email: string): DbUser | undefined {
-  const stmt = db.prepare('SELECT * FROM users WHERE email = ?');
-  return stmt.get(email.trim().toLowerCase()) as unknown as DbUser | undefined;
+export async function getUserByEmail(email: string): Promise<DbUser | undefined> {
+  const { rows } = await getPool().query<DbUser>('SELECT * FROM users WHERE email = $1', [
+    email.trim().toLowerCase(),
+  ]);
+  return rows[0];
 }
 
-export function getUserById(id: string): DbUser | undefined {
-  const stmt = db.prepare('SELECT * FROM users WHERE id = ?');
-  return stmt.get(id) as unknown as DbUser | undefined;
+export async function getUserById(id: string): Promise<DbUser | undefined> {
+  const { rows } = await getPool().query<DbUser>('SELECT * FROM users WHERE id = $1', [id]);
+  return rows[0];
 }
 
-export function createUser(params: { name: string; email: string; passwordHash: string; avatar: string; role: string }): DbUser {
+export async function createUser(params: {
+  name: string;
+  email: string;
+  passwordHash: string;
+  avatar: string;
+  role: string;
+}): Promise<DbUser> {
   const id = `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const createdAt = new Date().toISOString();
-  const stmt = db.prepare(
-    `INSERT INTO users (id, name, email, password_hash, avatar, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  const { rows } = await getPool().query<DbUser>(
+    `INSERT INTO users (id, name, email, password_hash, avatar, role, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING *`,
+    [id, params.name, params.email.trim().toLowerCase(), params.passwordHash, params.avatar, params.role, createdAt]
   );
-  stmt.run(id, params.name, params.email.trim().toLowerCase(), params.passwordHash, params.avatar, params.role, createdAt);
-  return getUserById(id)!;
+  return rows[0];
 }
 
-export function updateUser(id: string, patch: Partial<Pick<DbUser, 'name' | 'avatar' | 'role'>>) {
-  const existing = getUserById(id);
+export async function updateUser(
+  id: string,
+  patch: Partial<Pick<DbUser, 'name' | 'avatar' | 'role'>>
+): Promise<DbUser | undefined> {
+  const existing = await getUserById(id);
   if (!existing) return undefined;
   const next = { ...existing, ...patch };
-  db.prepare('UPDATE users SET name = ?, avatar = ?, role = ? WHERE id = ?').run(next.name, next.avatar, next.role, id);
-  return getUserById(id);
+  const { rows } = await getPool().query<DbUser>(
+    'UPDATE users SET name = $1, avatar = $2, role = $3 WHERE id = $4 RETURNING *',
+    [next.name, next.avatar, next.role, id]
+  );
+  return rows[0];
 }
 
-export function updateUserPassword(id: string, passwordHash: string) {
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, id);
+export async function updateUserPassword(id: string, passwordHash: string): Promise<void> {
+  await getPool().query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, id]);
 }
 
 // ----------------------------------------------------
@@ -144,55 +213,61 @@ export function updateUserPassword(id: string, passwordHash: string) {
 // ----------------------------------------------------
 const SESSION_TTL_DAYS = 30;
 
-export function createSession(userId: string): string {
+export async function createSession(userId: string): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
-  db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-    token,
-    userId,
-    createdAt.toISOString(),
-    expiresAt.toISOString()
+  await getPool().query(
+    'INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)',
+    [token, userId, createdAt.toISOString(), expiresAt.toISOString()]
   );
   return token;
 }
 
-export function getUserBySessionToken(token: string): DbUser | undefined {
+export async function getUserBySessionToken(token: string): Promise<DbUser | undefined> {
   if (!token) return undefined;
-  const session = db.prepare('SELECT * FROM sessions WHERE token = ?').get(token) as
-    | { token: string; user_id: string; expires_at: string }
-    | undefined;
+  const { rows } = await getPool().query<{ token: string; user_id: string; expires_at: string }>(
+    'SELECT token, user_id, expires_at FROM sessions WHERE token = $1',
+    [token]
+  );
+  const session = rows[0];
   if (!session) return undefined;
   if (new Date(session.expires_at).getTime() < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    await getPool().query('DELETE FROM sessions WHERE token = $1', [token]);
     return undefined;
   }
   return getUserById(session.user_id);
 }
 
-export function deleteSession(token: string) {
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+export async function deleteSession(token: string): Promise<void> {
+  await getPool().query('DELETE FROM sessions WHERE token = $1', [token]);
 }
 
 // ----------------------------------------------------
 // Favorites
 // ----------------------------------------------------
-export function getFavorites(userId: string): string[] {
-  const rows = db.prepare('SELECT destination_id FROM favorites WHERE user_id = ?').all(userId) as { destination_id: string }[];
+export async function getFavorites(userId: string): Promise<string[]> {
+  const { rows } = await getPool().query<{ destination_id: string }>(
+    'SELECT destination_id FROM favorites WHERE user_id = $1',
+    [userId]
+  );
   return rows.map((r) => r.destination_id);
 }
 
-export function toggleFavorite(userId: string, destinationId: string): string[] {
-  const existing = db
-    .prepare('SELECT 1 FROM favorites WHERE user_id = ? AND destination_id = ?')
-    .get(userId, destinationId);
-  if (existing) {
-    db.prepare('DELETE FROM favorites WHERE user_id = ? AND destination_id = ?').run(userId, destinationId);
-  } else {
-    db.prepare('INSERT INTO favorites (user_id, destination_id, created_at) VALUES (?, ?, ?)').run(
+export async function toggleFavorite(userId: string, destinationId: string): Promise<string[]> {
+  const { rows } = await getPool().query(
+    'SELECT 1 FROM favorites WHERE user_id = $1 AND destination_id = $2',
+    [userId, destinationId]
+  );
+  if (rows[0]) {
+    await getPool().query('DELETE FROM favorites WHERE user_id = $1 AND destination_id = $2', [
       userId,
       destinationId,
-      new Date().toISOString()
+    ]);
+  } else {
+    await getPool().query(
+      'INSERT INTO favorites (user_id, destination_id, created_at) VALUES ($1, $2, $3) ON CONFLICT (user_id, destination_id) DO NOTHING',
+      [userId, destinationId, new Date().toISOString()]
     );
   }
   return getFavorites(userId);
@@ -201,62 +276,70 @@ export function toggleFavorite(userId: string, destinationId: string): string[] 
 // ----------------------------------------------------
 // Itineraries
 // ----------------------------------------------------
-export function getItineraries(userId: string): any[] {
-  const rows = db
-    .prepare('SELECT payload FROM itineraries WHERE user_id = ? ORDER BY created_at DESC')
-    .all(userId) as { payload: string }[];
+export async function getItineraries(userId: string): Promise<any[]> {
+  const { rows } = await getPool().query<{ payload: string }>(
+    'SELECT payload FROM itineraries WHERE user_id = $1 ORDER BY created_at DESC',
+    [userId]
+  );
   return rows.map((r) => JSON.parse(r.payload));
 }
 
-export function upsertItinerary(userId: string, itinerary: any) {
-  const existing = db.prepare('SELECT id FROM itineraries WHERE id = ?').get(itinerary.id);
-  if (existing) {
-    db.prepare('UPDATE itineraries SET payload = ? WHERE id = ? AND user_id = ?').run(
-      JSON.stringify(itinerary),
+export async function upsertItinerary(userId: string, itinerary: any): Promise<any[]> {
+  await getPool().query(
+    `INSERT INTO itineraries (id, user_id, destination_id, destination_name, payload, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO UPDATE
+       SET payload = EXCLUDED.payload
+       WHERE itineraries.user_id = EXCLUDED.user_id`,
+    [
       itinerary.id,
-      userId
-    );
-  } else {
-    db.prepare(
-      'INSERT INTO itineraries (id, user_id, destination_id, destination_name, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(itinerary.id, userId, itinerary.destinationId, itinerary.destinationName, JSON.stringify(itinerary), new Date().toISOString());
-  }
+      userId,
+      itinerary.destinationId,
+      itinerary.destinationName,
+      JSON.stringify(itinerary),
+      new Date().toISOString(),
+    ]
+  );
   return getItineraries(userId);
 }
 
-export function deleteItinerary(userId: string, itineraryId: string) {
-  db.prepare('DELETE FROM itineraries WHERE id = ? AND user_id = ?').run(itineraryId, userId);
+export async function deleteItinerary(userId: string, itineraryId: string): Promise<any[]> {
+  await getPool().query('DELETE FROM itineraries WHERE id = $1 AND user_id = $2', [itineraryId, userId]);
   return getItineraries(userId);
 }
 
 // ----------------------------------------------------
 // Conversations (Ask the Place chat history)
 // ----------------------------------------------------
-export function getConversations(userId: string): any[] {
-  const rows = db
-    .prepare('SELECT * FROM conversations WHERE user_id = ? ORDER BY updated_at DESC')
-    .all(userId) as any[];
+export async function getConversations(userId: string): Promise<any[]> {
+  const { rows } = await getPool().query(
+    'SELECT * FROM conversations WHERE user_id = $1 ORDER BY updated_at DESC',
+    [userId]
+  );
   return rows.map(rowToConversation);
 }
 
-export function getConversation(userId: string, conversationId: string): any | undefined {
-  const row = db.prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ?').get(conversationId, userId) as
-    | any
-    | undefined;
-  return row ? rowToConversation(row) : undefined;
+export async function getConversation(userId: string, conversationId: string): Promise<any | undefined> {
+  const { rows } = await getPool().query(
+    'SELECT * FROM conversations WHERE id = $1 AND user_id = $2',
+    [conversationId, userId]
+  );
+  return rows[0] ? rowToConversation(rows[0]) : undefined;
 }
 
-export function upsertConversation(userId: string, conv: any) {
+export async function upsertConversation(userId: string, conv: any): Promise<any | undefined> {
   const now = new Date().toISOString();
-  const existing = db.prepare('SELECT id FROM conversations WHERE id = ?').get(conv.conversationId);
-  if (existing) {
-    db.prepare(
-      'UPDATE conversations SET destination_id = ?, destination_name = ?, title = ?, messages = ?, updated_at = ? WHERE id = ? AND user_id = ?'
-    ).run(conv.destinationId, conv.destinationName, conv.title, JSON.stringify(conv.messages || []), now, conv.conversationId, userId);
-  } else {
-    db.prepare(
-      'INSERT INTO conversations (id, user_id, destination_id, destination_name, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(
+  await getPool().query(
+    `INSERT INTO conversations (id, user_id, destination_id, destination_name, title, messages, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (id) DO UPDATE
+       SET destination_id = EXCLUDED.destination_id,
+           destination_name = EXCLUDED.destination_name,
+           title = EXCLUDED.title,
+           messages = EXCLUDED.messages,
+           updated_at = EXCLUDED.updated_at
+       WHERE conversations.user_id = EXCLUDED.user_id`,
+    [
       conv.conversationId,
       userId,
       conv.destinationId,
@@ -264,15 +347,18 @@ export function upsertConversation(userId: string, conv: any) {
       conv.title,
       JSON.stringify(conv.messages || []),
       conv.createdAt || now,
-      now
-    );
-  }
+      now,
+    ]
+  );
   return getConversation(userId, conv.conversationId);
 }
 
-export function deleteConversation(userId: string, conversationId: string): boolean {
-  const result = db.prepare('DELETE FROM conversations WHERE id = ? AND user_id = ?').run(conversationId, userId);
-  return result.changes > 0;
+export async function deleteConversation(userId: string, conversationId: string): Promise<boolean> {
+  const result = await getPool().query('DELETE FROM conversations WHERE id = $1 AND user_id = $2', [
+    conversationId,
+    userId,
+  ]);
+  return (result.rowCount ?? 0) > 0;
 }
 
 function rowToConversation(row: any) {
@@ -311,28 +397,39 @@ const DEVELOPER_DEFAULT_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURICo
 // Seed the demo account (Developer) so the "Try Demo Account" button
 // on the login page keeps working. Idempotent — only runs once.
 // ----------------------------------------------------
-export function seedDemoAccount() {
+export async function seedDemoAccount(): Promise<void> {
   // Migrate legacy demo accounts if present
-  const legacy = getUserByEmail('arjun.singh@heritage.in');
+  const legacy = await getUserByEmail('arjun.singh@heritage.in');
   if (legacy) {
-    db.prepare("UPDATE users SET email = 'developer@hidden_india.in', name = 'Developer' WHERE id = ?").run(legacy.id);
+    await getPool().query(
+      "UPDATE users SET email = 'developer@hidden_india.in', name = 'Developer' WHERE id = $1",
+      [legacy.id]
+    );
   }
 
-  const existing = getUserByEmail('developer@hidden_india.in');
+  const existing = await getUserByEmail('developer@hidden_india.in');
   if (existing) {
     // Update name to Developer if it was not set
     if (existing.name !== 'Developer') {
-      db.prepare("UPDATE users SET name = 'Developer' WHERE id = ?").run(existing.id);
+      await getPool().query("UPDATE users SET name = 'Developer' WHERE id = $1", [existing.id]);
     }
     // Update avatar to clean SVG avatar
-    if (!existing.avatar || existing.avatar.includes('Indian_man_portrait') || existing.avatar.includes('googleusercontent') || existing.avatar.includes('utf8')) {
-      db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(DEVELOPER_DEFAULT_AVATAR, existing.id);
+    if (
+      !existing.avatar ||
+      existing.avatar.includes('Indian_man_portrait') ||
+      existing.avatar.includes('googleusercontent') ||
+      existing.avatar.includes('utf8')
+    ) {
+      await getPool().query('UPDATE users SET avatar = $1 WHERE id = $2', [
+        DEVELOPER_DEFAULT_AVATAR,
+        existing.id,
+      ]);
     }
     return;
   }
 
-  const passwordHash = bcrypt.hashSync('heritage123', 10);
-  const user = createUser({
+  const passwordHash = await bcrypt.hash('heritage123', 10);
+  const user = await createUser({
     name: 'Developer',
     email: 'developer@hidden_india.in',
     passwordHash,
@@ -341,18 +438,22 @@ export function seedDemoAccount() {
   });
 
   for (const destId of ['bundi', 'majuli', 'orchha']) {
-    toggleFavorite(user.id, destId);
+    await toggleFavorite(user.id, destId);
   }
 }
 
-export function toPublicUser(u: DbUser): PublicUser {
+export async function toPublicUser(u: DbUser): Promise<PublicUser> {
+  const [favoriteDestinationIds, savedItineraries] = await Promise.all([
+    getFavorites(u.id),
+    getItineraries(u.id),
+  ]);
   return {
     id: u.id,
     name: u.name,
     email: u.email,
     avatar: u.avatar || '',
     role: u.role || 'Conscious Explorer',
-    favoriteDestinationIds: getFavorites(u.id),
-    savedItineraries: getItineraries(u.id),
+    favoriteDestinationIds,
+    savedItineraries,
   };
 }
