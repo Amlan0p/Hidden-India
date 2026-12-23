@@ -113,6 +113,10 @@ fun DestinationDetailScreen(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(destination.id, isOfflineOnly) {
+        `in`.hiddenindia.app.data.ImagePrefetcher.prefetchDestination(context, destination, isOfflineOnly)
+    }
+
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var mapFocusTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val tabs = listOf("Lore & Heritage", "Key Places", "Hotels", "Local Food", "Experiences", "Emergency")
@@ -134,12 +138,20 @@ fun DestinationDetailScreen(
                         .fillMaxWidth()
                         .height(280.dp)
                 ) {
+                    val heroThumbUrl = remember(destination.coverImage, destination.listImage) {
+                        `in`.hiddenindia.app.data.ImageRepository.heroUrlFor(destination.coverImage)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: destination.listImage
+                    }
+                    var heroUseOrig by remember(destination.coverImage) { mutableStateOf(false) }
                     var heroLoadFailed by remember(destination.coverImage) { mutableStateOf(false) }
                     var heroRetryNonce by remember(destination.coverImage) { mutableStateOf(0) }
-                    val heroModel = remember(destination.coverImage, isOfflineOnly, heroRetryNonce) {
+                    val activeHeroUrl = if (heroUseOrig) destination.coverImage else heroThumbUrl
+
+                    val heroModel = remember(activeHeroUrl, isOfflineOnly, heroRetryNonce) {
                         val builder = ImageRequest.Builder(context)
-                            .data(destination.coverImage.takeIf { it.isNotEmpty() }) // no stock fallback: only real Wikimedia photos
-                            .crossfade(200)
+                            .data(activeHeroUrl.takeIf { it.isNotEmpty() })
+                            .crossfade(120)
                         if (heroRetryNonce > 0) {
                             builder
                                 .setParameter("retry_nonce", heroRetryNonce)
@@ -150,13 +162,40 @@ fun DestinationDetailScreen(
                         }
                         builder.build()
                     }
-                    if (destination.coverImage.isNotBlank() && !heroLoadFailed) {
+                    // Render already-cached 500px listImage underneath for instant zero-flicker open
+                    if (destination.listImage.isNotBlank() && destination.listImage != activeHeroUrl) {
+                        AsyncImage(
+                            model = remember(destination.listImage, isOfflineOnly) {
+                                ImageRequest.Builder(context)
+                                    .data(destination.listImage)
+                                    .crossfade(false)
+                                    .apply {
+                                        if (isOfflineOnly) networkCachePolicy(coil.request.CachePolicy.DISABLED)
+                                    }
+                                    .build()
+                            },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    if (activeHeroUrl.isNotBlank() && !heroLoadFailed) {
                         AsyncImage(
                             model = heroModel,
                             contentDescription = destination.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
-                            onError = { heroLoadFailed = true }
+                            onError = {
+                                if (!heroUseOrig &&
+                                    `in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(activeHeroUrl) &&
+                                    destination.coverImage.isNotBlank() &&
+                                    destination.coverImage != activeHeroUrl
+                                ) {
+                                    heroUseOrig = true
+                                } else {
+                                    heroLoadFailed = true
+                                }
+                            }
                         )
                     } else {
                         ThemedImagePlaceholder(
@@ -164,10 +203,12 @@ fun DestinationDetailScreen(
                             category = destination.category,
                             modifier = Modifier.fillMaxSize(),
                             isShimmering = false,
-                            onRetry = if (destination.coverImage.isNotBlank()) {
+                            onRetry = if (destination.coverImage.isNotBlank() || heroThumbUrl.isNotBlank()) {
                                 {
+                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(heroThumbUrl)
                                     `in`.hiddenindia.app.data.ImageRepository.clearFailure(destination.coverImage)
                                     `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                    heroUseOrig = false
                                     heroLoadFailed = false
                                     heroRetryNonce++
                                 }

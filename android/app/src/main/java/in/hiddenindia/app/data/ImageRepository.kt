@@ -151,11 +151,28 @@ object ImageRepository {
         return null
     }
 
+    private val listUrlMap = ConcurrentHashMap<String, String>(2800)
+    private val detailUrlMap = ConcurrentHashMap<String, String>(2800)
+
+    /** Instant in-memory thumbnail URL lookup (no SQLite I/O). */
+    fun cachedListUrlFor(recordId: String?): String? =
+        if (recordId.isNullOrBlank()) null else listUrlMap[recordId]
+
+    /** Instant in-memory full-size URL lookup (no SQLite I/O). */
+    fun cachedDetailUrlFor(recordId: String?): String? =
+        if (recordId.isNullOrBlank()) null else detailUrlMap[recordId]
+
+    /** 960px high-DPI hero thumbnail URL (fast ~130-170 KB instead of 7-13 MB originals). */
+    fun heroUrlFor(url: String?): String? =
+        if (url.isNullOrBlank()) null else makeWikimediaThumbnailUrl(url, 960)
+
     /** Verified full-size image URL for a record ID, or null (placeholder). */
-    fun imageUrlFor(context: Context, recordId: String): String? = getRecord(context, recordId)?.detailUrl()
+    fun imageUrlFor(context: Context, recordId: String): String? =
+        detailUrlMap[recordId] ?: getRecord(context, recordId)?.detailUrl()?.also { detailUrlMap[recordId] = it }
 
     /** Verified thumbnail image URL for a record ID (or falls back to detail URL). */
-    fun listUrlFor(context: Context, recordId: String): String? = getRecord(context, recordId)?.listUrl()
+    fun listUrlFor(context: Context, recordId: String): String? =
+        listUrlMap[recordId] ?: getRecord(context, recordId)?.listUrl()?.also { listUrlMap[recordId] = it }
 
     // ------------------------------------------------------------------------------------
     // Applying the database to the app's destination data
@@ -179,7 +196,7 @@ object ImageRepository {
     )
 
     /**
-     * Constructs a compliant Wikimedia Commons thumbnail URL (500px bucket).
+     * Constructs a compliant Wikimedia Commons thumbnail URL (500px / 960px standard buckets).
      */
     fun makeWikimediaThumbnailUrl(url: String, widthPx: Int = 500): String {
         if (!url.startsWith("https://upload.wikimedia.org/wikipedia/commons/")) return url
@@ -187,7 +204,11 @@ object ImageRepository {
         val idx = url.indexOf(marker)
         if (idx == -1) return url
         val path = url.substring(idx + marker.length)
-        if (path.startsWith("thumb/")) return url
+        if (path.startsWith("thumb/")) {
+            return path.replace(Regex("/\\d+px-([^/]+)$"), "/${widthPx}px-$1").let {
+                "https://upload.wikimedia.org/wikipedia/commons/$it"
+            }
+        }
         val filename = path.substringAfterLast('/')
         return "https://upload.wikimedia.org/wikipedia/commons/thumb/$path/${widthPx}px-$filename"
     }
@@ -215,6 +236,8 @@ object ImageRepository {
                     val imgUrl = c.getString(5).orEmpty()
                     val thumbUrl = c.getString(6).orEmpty().ifBlank { makeWikimediaThumbnailUrl(imgUrl, 500) }
                     verified[rid] = Slim(type, name, destId, state, imgUrl, thumbUrl)
+                    detailUrlMap[rid] = imgUrl
+                    listUrlMap[rid] = thumbUrl
                 }
             }
         }

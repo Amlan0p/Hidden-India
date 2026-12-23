@@ -92,7 +92,7 @@ fun DestinationCard(
             val imageModel = remember(candidateUrl) {
                 ImageRequest.Builder(context)
                     .data(candidateUrl)
-                    .crossfade(300)
+                    .crossfade(120)
                     .build()
             }
             var hasLoadError by remember(candidateUrl) { mutableStateOf(false) }

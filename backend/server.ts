@@ -292,7 +292,7 @@ function generateETag(buffer: Buffer): string {
 // Outbound request throttling queue to prevent Wikimedia 429 rate limiting
 const outboundImageFetchQueue: (() => Promise<void>)[] = [];
 let activeOutboundImageFetches = 0;
-const MAX_CONCURRENT_IMAGE_FETCHES = 12;
+const MAX_CONCURRENT_IMAGE_FETCHES = 4;
 
 function processNextImageFetch() {
   while (activeOutboundImageFetches < MAX_CONCURRENT_IMAGE_FETCHES && outboundImageFetchQueue.length > 0) {

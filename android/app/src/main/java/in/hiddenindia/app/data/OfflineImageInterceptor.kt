@@ -22,12 +22,18 @@ class OfflineImageInterceptor(private val context: Context) : Interceptor {
         if (data is String && (data.startsWith("http://") || data.startsWith("https://"))) {
             var cachedFile = OfflineImageCache.getImageFile(context, data)
             if (!cachedFile.exists() || cachedFile.length() == 0L) {
-                // If requesting thumbnail and only original is cached (or vice-versa), match related file
                 if (data.contains("/thumb/")) {
-                    val origUrl = data.replace(Regex("/thumb(/.*?)/[^/]+$"), "$1")
-                    val origFile = OfflineImageCache.getImageFile(context, origUrl)
-                    if (origFile.exists() && origFile.length() > 0L) {
-                        cachedFile = origFile
+                    // Check alternate 500px/960px cached thumbnail bucket first, then original file
+                    val alt500 = data.replace(Regex("/\\d+px-([^/]+)$"), "/500px-$1")
+                    val altFile = if (alt500 != data) OfflineImageCache.getImageFile(context, alt500) else null
+                    if (altFile != null && altFile.exists() && altFile.length() > 0L) {
+                        cachedFile = altFile
+                    } else {
+                        val origUrl = data.replace(Regex("/thumb(/.*?)/[^/]+$"), "$1")
+                        val origFile = OfflineImageCache.getImageFile(context, origUrl)
+                        if (origFile.exists() && origFile.length() > 0L) {
+                            cachedFile = origFile
+                        }
                     }
                 }
             }

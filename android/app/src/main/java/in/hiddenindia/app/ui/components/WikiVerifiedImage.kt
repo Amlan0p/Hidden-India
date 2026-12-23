@@ -81,16 +81,28 @@ fun WikiVerifiedImage(
 ) {
     val context = LocalContext.current
     // The image comes from the verified image database by EXACT record ID.
-    // Track lookup completion so we only shimmer while actually loading, not forever.
-    var isResolving by remember(recordId, isThumbnail, offlineOnly) { mutableStateOf(!recordId.isNullOrBlank()) }
+    // Read instant in-memory URL first to avoid Frame-1 shimmer and IO coroutine delay.
+    val instantUrl = remember(recordId, isThumbnail) {
+        if (recordId.isNullOrBlank()) null
+        else if (isThumbnail) ImageRepository.cachedListUrlFor(recordId) ?: ImageRepository.cachedDetailUrlFor(recordId)
+        else ImageRepository.cachedDetailUrlFor(recordId)
+    }
+    var isResolving by remember(recordId, isThumbnail, offlineOnly) {
+        mutableStateOf(!recordId.isNullOrBlank() && instantUrl == null)
+    }
     var tryFullResFallback by remember(recordId) { mutableStateOf(false) }
     var retryTrigger by remember(recordId) { mutableStateOf(0) }
 
-    val imageResult by produceState<String?>(initialValue = null, recordId, isThumbnail, tryFullResFallback, offlineOnly, retryTrigger) {
+    val imageResult by produceState<String?>(initialValue = instantUrl, recordId, isThumbnail, tryFullResFallback, offlineOnly, retryTrigger) {
         if (recordId.isNullOrBlank()) {
             isResolving = false
             value = null
         } else {
+            if (isThumbnail && !tryFullResFallback && instantUrl != null && retryTrigger == 0) {
+                isResolving = false
+                value = instantUrl
+                return@produceState
+            }
             isResolving = true
             value = withContext(Dispatchers.IO) {
                 if (isThumbnail && !tryFullResFallback) {
@@ -115,7 +127,7 @@ fun WikiVerifiedImage(
             val request = remember(currentImage, offlineOnly, retryTrigger) {
                 val builder = ImageRequest.Builder(context)
                     .data(currentImage)
-                    .crossfade(200)
+                    .crossfade(120)
                 if (retryTrigger > 0) {
                     builder
                         .setParameter("retry_nonce", retryTrigger)

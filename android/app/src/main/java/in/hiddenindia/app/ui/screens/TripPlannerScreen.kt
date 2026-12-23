@@ -93,6 +93,12 @@ fun TripPlannerScreen(
     var selectedDestination by remember(preselectedDestination, allDestinations) {
         mutableStateOf(preselectedDestination ?: allDestinations.firstOrNull())
     }
+    val plannerContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(selectedDestination?.id) {
+        selectedDestination?.let { dest ->
+            `in`.hiddenindia.app.data.ImagePrefetcher.prefetchDestination(plannerContext, dest)
+        }
+    }
     var sheetOpen by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 

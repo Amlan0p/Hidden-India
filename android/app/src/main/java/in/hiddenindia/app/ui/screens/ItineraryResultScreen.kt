@@ -485,7 +485,10 @@ fun ItineraryResultScreen(
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
                                                 onError = {
-                                                    if (!useFallback && !imagePair.second.isNullOrBlank()) {
+                                                    if (!useFallback &&
+                                                        !imagePair.second.isNullOrBlank() &&
+                                                        `in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(imagePair.first)
+                                                    ) {
                                                         useFallback = true
                                                     } else {
                                                         loadFailed = true

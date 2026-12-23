@@ -42,4 +42,4 @@ jobs:
           gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
             --target "${{ github.sha }}" \
             --title "Hidden India $TAG" \
-            --notes "Built from \`${{ github.sha }}\`: redesigned light/dark map teardrop pins, View on Map opens Map tab with popup selected, category-specific itinerary icons, faster direct-first image loading with thumbnails, and Retry button for failed images."
+            --notes "Built from \`${{ github.sha }}\`: redesigned light/dark map teardrop pins, View on Map opens Map tab with popup selected, category-specific itinerary icons, HTTP/2 + IPv4-first image loading with 429 proxy offload, 960px progressive heroes, background prefetching, and Retry button for failed images."

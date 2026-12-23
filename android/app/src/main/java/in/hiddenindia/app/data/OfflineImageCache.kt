@@ -26,12 +26,12 @@ import java.util.concurrent.TimeUnit
  */
 object OfflineImageCache {
 
-    private const val CONCURRENCY = 3
-    private const val BATCH_DELAY_MS = 80L
+    private const val CONCURRENCY = 4
+    private const val BATCH_DELAY_MS = 60L
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -57,34 +57,24 @@ object OfflineImageCache {
     }
 
     /**
-     * Extracts all unique image URLs belonging to a destination (cover, places, foods, experiences).
+     * Extracts sized thumbnail URLs for a destination (500px listImage + 960px hero cover),
+     * avoiding redundant multi-megabyte full-resolution originals.
      */
     fun getAllImageUrlsForDestination(destination: Destination): List<String> {
         val urls = linkedSetOf<String>()
-        if (destination.coverImage.isNotBlank() && destination.coverImage.startsWith("http")) {
-            urls.add(destination.coverImage)
-        }
-        destination.thumbnailUrl?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
+        destination.listImage.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
+        ImageRepository.heroUrlFor(destination.coverImage)
+            ?.takeIf { it.isNotBlank() && it.startsWith("http") }
+            ?.let { urls.add(it) }
 
         destination.places.forEach { place ->
-            if (place.image.isNotBlank() && place.image.startsWith("http")) {
-                urls.add(place.image)
-            }
-            place.thumbnailUrl?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
+            place.listImage.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
         }
         destination.localFoods.forEach { food ->
-            val img = food.image
-            if (!img.isNullOrBlank() && img.startsWith("http")) {
-                urls.add(img)
-            }
-            food.thumbnailUrl?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
+            food.listImage?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
         }
         destination.localExperiences.forEach { exp ->
-            val img = exp.image
-            if (!img.isNullOrBlank() && img.startsWith("http")) {
-                urls.add(img)
-            }
-            exp.thumbnailUrl?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
+            exp.listImage?.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { urls.add(it) }
         }
         return urls.toList()
     }

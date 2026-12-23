@@ -233,6 +233,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _allLanguages.value = repository.loadLanguages()
             _downloadedPackIds.value = repository.getDownloadedPackIds()
             _isLoading.value = false
+            `in`.hiddenindia.app.data.ImagePrefetcher.prefetchCovers(getApplication(), destinations, limit = 12)
 
             // If an active conversation was restored, reconcile its selected destination
             val activeId = _currentConversationId.value
