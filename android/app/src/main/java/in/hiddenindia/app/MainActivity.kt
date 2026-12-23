@@ -291,6 +291,46 @@ fun AppNavigationHost(
     val density = LocalDensity.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
 
+    // Always jumps cleanly to a top-level bottom tab, clearing anything pushed on top
+    // (e.g. Offline -> Topography -> Map, Detail, SOS, or Profile) so tab taps never get stuck.
+    fun navigateToTab(route: String) {
+        val targetRoute = if (route == Screen.MapExplorer.route) {
+            "${Screen.MapExplorer.route}?offline=false"
+        } else {
+            route
+        }
+        val currentBase = currentRoute.substringBefore("?").substringBefore("/")
+        val targetBase = targetRoute.substringBefore("?").substringBefore("/")
+        val currentOfflineArg = navBackStackEntry?.arguments?.getBoolean("offline") ?: false
+        if (currentBase == targetBase && !(targetBase == Screen.MapExplorer.route && currentOfflineArg)) {
+            return
+        }
+        val startId = navController.graph.findStartDestination().id
+        if (targetRoute == Screen.Discover.route) {
+            navController.popBackStack(startId, inclusive = false)
+        } else {
+            navController.navigate(targetRoute) {
+                popUpTo(startId) {
+                    inclusive = false
+                    saveState = false
+                }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
+    }
+
+    // Opens a top-bar utility screen (SOS / Profile) cleanly without stacking duplicates.
+    fun navigateToUtility(route: String) {
+        val currentBase = currentRoute.substringBefore("?").substringBefore("/")
+        if (currentBase == route) return
+        if (!navController.popBackStack(route, inclusive = false)) {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             HiddenIndiaTopBar(
@@ -301,30 +341,18 @@ fun AppNavigationHost(
                 onSearchSubmit = {
                     // If user is on a detail, chat, or settings screen, take them back to the Discover feed
                     if (currentRoute != Screen.Discover.route && currentRoute != "discover") {
-                        navController.navigate(Screen.Discover.route) {
-                            popUpTo(Screen.Discover.route) {
-                                inclusive = false
-                            }
-                            launchSingleTop = true
-                        }
+                        navigateToTab(Screen.Discover.route)
                     }
                 },
                 isDarkTheme = darkTheme,
                 onToggleTheme = { themeController.toggle() },
-                onAvatarClick = { navController.navigate("profile") },
-                onSosClick = { navController.navigate("emergency") },
-                onOfflineStripClick = { navController.navigate(Screen.Vault.route) },
+                onAvatarClick = { navigateToUtility("profile") },
+                onSosClick = { navigateToUtility("emergency") },
+                onOfflineStripClick = { navigateToTab(Screen.Vault.route) },
                 avatarSrc = currentUser?.avatar,
                 avatarName = currentUser?.name,
                 isOfflineMode = isOfflineModeState && (currentRoute == Screen.Vault.route),
-                onLogoClick = {
-                    navController.navigate(Screen.Discover.route) {
-                        popUpTo(Screen.Discover.route) {
-                            inclusive = false
-                        }
-                        launchSingleTop = true
-                    }
-                },
+                onLogoClick = { navigateToTab(Screen.Discover.route) },
                 destinations = allDestinations,
                 onDestinationClick = { destId ->
                     viewModel.selectDestinationById(destId)
@@ -336,18 +364,7 @@ fun AppNavigationHost(
             if (!isImeOpen) {
                 AppBottomNavigation(
                     currentRoute = currentRoute,
-                    onNavigate = { route ->
-                        val popped = navController.popBackStack(route, inclusive = false)
-                        if (!popped) {
-                            navController.navigate(route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    }
+                    onNavigate = { route -> navigateToTab(route) }
                 )
             }
         },
@@ -485,9 +502,13 @@ fun AppNavigationHost(
                         viewModel.selectDestinationById(destId)
                         navController.navigate("detail/$destId?offline=$isOfflineModeState")
                     },
-                    onOpenMap = { navController.navigate("${Screen.MapExplorer.route}?offline=$isOfflineModeState") },
-                    onOpenTranslator = { navController.navigate("translator") },
-                    onOpenEmergency = { navController.navigate("emergency") }
+                    onOpenMap = {
+                        navController.navigate("${Screen.MapExplorer.route}?offline=$isOfflineModeState") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenTranslator = { navigateToUtility("translator") },
+                    onOpenEmergency = { navigateToUtility("emergency") }
                 )
             }
 
@@ -502,7 +523,7 @@ fun AppNavigationHost(
                     // literal "discover" (search/filter screen) — matches web's Favorites
                     // empty-state CTA, which links to '/discover', not '/'.
                     onOpenDiscover = { navController.navigate("discover") },
-                    onOpenPlanner = { navController.navigate(Screen.TripPlanner.route) },
+                    onOpenPlanner = { navigateToTab(Screen.TripPlanner.route) },
                     onOpenItinerary = { itineraryId ->
                         val saved = authViewModel.savedItineraries.value.find { it.id == itineraryId }
                         if (saved != null) {
@@ -517,7 +538,7 @@ fun AppNavigationHost(
                 EmergencySOSScreen(
                     onBack = {
                         if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Discover.route)
+                            navigateToTab(Screen.Discover.route)
                         }
                     },
                     viewModel = viewModel
@@ -536,17 +557,17 @@ fun AppNavigationHost(
                     onOpenItinerary = {
                         navController.navigate("itinerary_result")
                     },
-                    onOpenVault = { navController.navigate(Screen.Vault.route) },
-                    onOpenFavorites = { navController.navigate(Screen.Favorites.route) },
-                    onOpenTranslator = { navController.navigate("translator") },
-                    onOpenEmergency = { navController.navigate("emergency") },
-                    onOpenResponsibleTourism = { navController.navigate("responsible_tourism") },
+                    onOpenVault = { navigateToTab(Screen.Vault.route) },
+                    onOpenFavorites = { navigateToTab(Screen.Favorites.route) },
+                    onOpenTranslator = { navigateToUtility("translator") },
+                    onOpenEmergency = { navigateToUtility("emergency") },
+                    onOpenResponsibleTourism = { navigateToUtility("responsible_tourism") },
                     onLogout = {
                         authViewModel.logout()
                     },
                     onBack = {
                         if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Discover.route)
+                            navigateToTab(Screen.Discover.route)
                         }
                     }
                 )
