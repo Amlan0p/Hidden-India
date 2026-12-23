@@ -458,12 +458,29 @@ fun ItineraryResultScreen(
                                 if (imagePair != null) {
                                     var useFallback by remember(imagePair) { mutableStateOf(false) }
                                     var loadFailed by remember(imagePair) { mutableStateOf(false) }
+                                    var isLoading by remember(imagePair) { mutableStateOf(true) }
+                                    var autoRetryCount by remember(imagePair) { mutableStateOf(0) }
+                                    var isPendingAutoRetry by remember(imagePair) { mutableStateOf(false) }
                                     var retryNonce by remember(imagePair) { mutableStateOf(0) }
                                     val activeUrl = if (useFallback) imagePair.second else imagePair.first
+
+                                    androidx.compose.runtime.LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
+                                        if (isPendingAutoRetry) {
+                                            kotlinx.coroutines.delay(if (autoRetryCount == 1) 1500L else 3000L)
+                                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
+                                            imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
+                                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                            isPendingAutoRetry = false
+                                            loadFailed = false
+                                            isLoading = true
+                                            retryNonce++
+                                        }
+                                    }
+
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(120.dp)
+                                            .height(136.dp)
                                             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
@@ -472,7 +489,7 @@ fun ItineraryResultScreen(
                                                 model = remember(activeUrl, retryNonce) {
                                                     ImageRequest.Builder(context)
                                                         .data(activeUrl)
-                                                        .crossfade(200)
+                                                        .crossfade(120)
                                                         .apply {
                                                             if (retryNonce > 0) {
                                                                 setParameter("retry_nonce", retryNonce)
@@ -484,30 +501,57 @@ fun ItineraryResultScreen(
                                                 contentDescription = act.placeName,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
+                                                onLoading = { isLoading = true },
+                                                onSuccess = {
+                                                    isLoading = false
+                                                    isPendingAutoRetry = false
+                                                },
                                                 onError = {
-                                                    if (!useFallback &&
+                                                    isLoading = false
+                                                    if (autoRetryCount < 2 && !`in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(activeUrl)) {
+                                                        autoRetryCount++
+                                                        isPendingAutoRetry = true
+                                                        loadFailed = true
+                                                    } else if (!useFallback &&
                                                         !imagePair.second.isNullOrBlank() &&
                                                         `in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(imagePair.first)
                                                     ) {
                                                         useFallback = true
+                                                        isLoading = true
                                                     } else {
                                                         loadFailed = true
                                                     }
                                                 }
                                             )
+                                            if (isLoading) {
+                                                `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
+                                                    query = act.placeName,
+                                                    category = act.activity.ifBlank { null },
+                                                    isShimmering = false,
+                                                    isLoading = true,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
                                         } else {
+                                            val stillTrying = isPendingAutoRetry
                                             `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
                                                 query = act.placeName,
                                                 category = act.activity.ifBlank { null },
                                                 isShimmering = false,
-                                                onRetry = {
-                                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
-                                                    imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
-                                                    `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
-                                                    useFallback = false
-                                                    loadFailed = false
-                                                    retryNonce++
-                                                },
+                                                isLoading = stillTrying,
+                                                onRetry = if (!stillTrying) {
+                                                    {
+                                                        `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
+                                                        imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
+                                                        `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                                        autoRetryCount = 0
+                                                        isPendingAutoRetry = false
+                                                        useFallback = false
+                                                        loadFailed = false
+                                                        isLoading = true
+                                                        retryNonce++
+                                                    }
+                                                } else null,
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         }

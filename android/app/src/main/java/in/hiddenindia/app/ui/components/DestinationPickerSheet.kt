@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -132,11 +133,10 @@ fun DestinationPickerSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            AsyncImage(
-                                model = dest.listImage,
+                            DestinationPickerThumbnail(
+                                url = dest.listImage,
                                 contentDescription = dest.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
                             )
                             Column(modifier = Modifier.padding(start = 10.dp)) {
                                 Text(dest.name, fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -149,6 +149,89 @@ fun DestinationPickerSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun DestinationPickerThumbnail(
+    url: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var isLoading by remember(url) { mutableStateOf(!url.isNullOrBlank()) }
+    var hasError by remember(url) { mutableStateOf(false) }
+    var autoRetryCount by remember(url) { mutableStateOf(0) }
+    var retryNonce by remember(url) { mutableStateOf(0) }
+    var isPendingRetry by remember(url) { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(isPendingRetry, autoRetryCount) {
+        if (isPendingRetry) {
+            kotlinx.coroutines.delay(if (autoRetryCount == 1) 1200L else 2500L)
+            url?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
+            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+            isPendingRetry = false
+            hasError = false
+            isLoading = true
+            retryNonce++
+        }
+    }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!url.isNullOrBlank() && !hasError) {
+            val request = remember(url, retryNonce) {
+                coil.request.ImageRequest.Builder(context)
+                    .data(url)
+                    .size(160, 160)
+                    .allowRgb565(true)
+                    .crossfade(120)
+                    .apply {
+                        if (retryNonce > 0) {
+                            setParameter("retry_nonce", retryNonce)
+                            memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
+                        }
+                    }
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+                onLoading = { isLoading = true },
+                onSuccess = {
+                    isLoading = false
+                    isPendingRetry = false
+                },
+                onError = {
+                    isLoading = false
+                    if (autoRetryCount < 2 && !`in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(url)) {
+                        autoRetryCount++
+                        isPendingRetry = true
+                        hasError = true
+                    } else {
+                        hasError = true
+                    }
+                }
+            )
+        }
+        if (isLoading || isPendingRetry) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else if (url.isNullOrBlank() || hasError) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Filled.Place,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

@@ -202,10 +202,9 @@ fun TripPlannerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            AsyncImage(
-                                model = selectedDestination?.listImage,
+                            `in`.hiddenindia.app.ui.components.DestinationPickerThumbnail(
+                                url = selectedDestination?.listImage,
                                 contentDescription = selectedDestination?.name,
-                                contentScale = ContentScale.Crop,
                                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
                             )
                             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
