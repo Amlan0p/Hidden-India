@@ -119,7 +119,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // backend AI features added in Stage 5 (chat, itinerary generation,
     // translation) via AiRepository — no local/fake AI remains.
 
+    data class MapFocusRequest(
+        val destinationId: String,
+        val markerId: String,
+        val lat: Double,
+        val lng: Double,
+        val section: String = "ALL"
+    )
+
     val selectedDestination = MutableStateFlow<Destination?>(null)
+    val pendingMapFocus = MutableStateFlow<MapFocusRequest?>(null)
     val currentItinerary = MutableStateFlow<GeneratedItinerary?>(null)
 
     private val _isGeneratingTrip = MutableStateFlow(false)

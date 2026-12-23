@@ -167,15 +167,37 @@ fun FavoritesScreen(
                                 .clickable { onOpenDestination(dest.id) }
                         ) {
                             val candidateUrl = dest.listImage
+                            val cardContext = androidx.compose.ui.platform.LocalContext.current
                             var hasError by remember(candidateUrl) { mutableStateOf(false) }
+                            var retryNonce by remember(candidateUrl) { mutableStateOf(0) }
                             if (candidateUrl.isNotBlank() && !hasError) {
-                                AsyncImage(model = candidateUrl, contentDescription = dest.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(176.dp), onError = { hasError = true })
+                                val req = remember(candidateUrl, retryNonce) {
+                                    coil.request.ImageRequest.Builder(cardContext)
+                                        .data(candidateUrl)
+                                        .crossfade(200)
+                                        .apply {
+                                            if (retryNonce > 0) {
+                                                setParameter("retry_nonce", retryNonce)
+                                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
+                                            }
+                                        }
+                                        .build()
+                                }
+                                AsyncImage(model = req, contentDescription = dest.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(176.dp), onError = { hasError = true })
                             } else {
                                 ThemedImagePlaceholder(
                                     query = dest.name,
                                     category = dest.category,
                                     modifier = Modifier.fillMaxWidth().height(176.dp),
-                                    isShimmering = false
+                                    isShimmering = false,
+                                    onRetry = if (candidateUrl.isNotBlank()) {
+                                        {
+                                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(candidateUrl)
+                                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                            hasError = false
+                                            retryNonce++
+                                        }
+                                    } else null
                                 )
                             }
                             Box(

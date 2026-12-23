@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -91,10 +92,24 @@ fun InteractiveMapScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedDestId by remember { mutableStateOf("MY_LOCATION") }
+    val initialFocus = remember { viewModel.pendingMapFocus.value }
+    val pendingMapFocus by viewModel.pendingMapFocus.collectAsState()
+
+    var selectedDestId by remember { mutableStateOf(initialFocus?.destinationId ?: "MY_LOCATION") }
     var regionMenuOpen by remember { mutableStateOf(false) }
-    var section by remember { mutableStateOf(MapSection.ALL) }
-    var focusTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var section by remember {
+        mutableStateOf(
+            when (initialFocus?.section) {
+                "FOOD" -> MapSection.FOOD
+                "EXPERIENCES" -> MapSection.EXPERIENCES
+                "PLACES" -> MapSection.PLACES
+                else -> MapSection.ALL
+            }
+        )
+    }
+    var focusTarget by remember { mutableStateOf<Pair<Double, Double>?>(initialFocus?.let { it.lat to it.lng }) }
+    var selectedMarkerId by remember { mutableStateOf<String?>(initialFocus?.markerId) }
+    var focusNonce by remember { mutableStateOf(0) }
 
     var userCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var isLocating by remember { mutableStateOf(false) }
@@ -136,8 +151,26 @@ fun InteractiveMapScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { locate() }
 
+    LaunchedEffect(pendingMapFocus) {
+        pendingMapFocus?.let { req ->
+            selectedDestId = req.destinationId
+            section = when (req.section) {
+                "FOOD" -> MapSection.FOOD
+                "EXPERIENCES" -> MapSection.EXPERIENCES
+                "PLACES" -> MapSection.PLACES
+                else -> MapSection.ALL
+            }
+            focusTarget = req.lat to req.lng
+            selectedMarkerId = req.markerId
+            focusNonce++
+            viewModel.pendingMapFocus.value = null
+        }
+    }
+
     LaunchedEffect(Unit) {
-        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        if (initialFocus == null && selectedDestId == "MY_LOCATION") {
+            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
     }
 
     val isMyLocation = selectedDestId == "MY_LOCATION"
@@ -177,7 +210,7 @@ fun InteractiveMapScreen(
                             MapMarker(
                                 id = p.id, lat = it.lat, lng = it.lng, name = p.name,
                                 kind = if (p.isSecretGem) "gem" else "place",
-                                image = p.image.ifBlank { resolvedSnapshot[p.id] ?: "" }.ifBlank { null },
+                                image = p.listImage.ifBlank { resolvedSnapshot[p.id] ?: "" }.ifBlank { null },
                                 description = p.description.ifBlank { p.insiderTip }.ifBlank { dest.tagline }.ifBlank { null },
                                 category = p.category,
                                 insiderTip = p.insiderTip.ifBlank { null },
@@ -194,7 +227,7 @@ fun InteractiveMapScreen(
                     list.add(
                         MapMarker(
                             id = f.id ?: "food_$i", lat = c.lat, lng = c.lng, name = f.name, kind = "food",
-                            image = (f.image?.ifBlank { null } ?: resolvedSnapshot[f.id ?: "food_$i"]),
+                            image = (f.listImage?.ifBlank { null } ?: resolvedSnapshot[f.id ?: "food_$i"]),
                             description = f.description.ifBlank { f.whereToTry?.let { "Famous culinary specialty. Best enjoyed at $it." } ?: "Traditional regional delicacy in ${dest.name}." },
                             category = null,
                             insiderTip = f.whereToTry.ifBlank { null }?.let { "Try it at: $it" },
@@ -209,7 +242,7 @@ fun InteractiveMapScreen(
                     list.add(
                         MapMarker(
                             id = e.id, lat = c.lat, lng = c.lng, name = e.title, kind = "experience",
-                            image = (e.image?.ifBlank { null } ?: resolvedSnapshot[e.id]),
+                            image = (e.listImage?.ifBlank { null } ?: resolvedSnapshot[e.id]),
                             description = e.description.ifBlank { "Authentic cultural experience in ${dest.name}." },
                             category = e.category.ifBlank { "Cultural Experience" },
                             insiderTip = e.communityHost.ifBlank { null }?.let { "Hosted by: $it" },
@@ -409,6 +442,8 @@ fun InteractiveMapScreen(
                     onMarkerClick = { },
                     height = 340.dp,
                     focusTarget = focusTarget,
+                    selectedMarkerId = selectedMarkerId,
+                    focusNonce = focusNonce,
                     offlineOnly = offlineOnly,
                     modifier = Modifier.padding(top = 16.dp)
                 )
@@ -462,12 +497,19 @@ fun InteractiveMapScreen(
                                 description = p.description,
                                 meta = p.estimatedCost,
                                 accent = MaterialTheme.colorScheme.primary,
-                                imageUrl = p.image,
-                                onFocusMap = p.coordinates?.let { c -> { focusTarget = c.lat to c.lng } }
+                                imageUrl = p.listImage,
+                                recordId = p.id,
+                                onFocusMap = p.coordinates?.let { c ->
+                                    {
+                                        focusTarget = c.lat to c.lng
+                                        selectedMarkerId = p.id
+                                        focusNonce++
+                                    }
+                                }
                             )
                         }
                     }
-                    items(dest.localFoods, key = { "all_food_${it.id ?: it.name}" }) { f ->
+                    itemsIndexed(dest.localFoods, key = { i, f -> "all_food_${f.id ?: f.name}_$i" }) { i, f ->
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                             PlaceListCard(
                                 area = areaLabel,
@@ -476,8 +518,15 @@ fun InteractiveMapScreen(
                                 description = f.description,
                                 meta = null,
                                 accent = androidx.compose.ui.graphics.Color(0xFFB45309),
-                                imageUrl = f.image,
-                                onFocusMap = (f.coordinates ?: dest.coordinates).let { c -> { focusTarget = c.lat to c.lng } }
+                                imageUrl = f.listImage,
+                                recordId = f.id,
+                                onFocusMap = (f.coordinates ?: dest.coordinates).let { c ->
+                                    {
+                                        focusTarget = c.lat to c.lng
+                                        selectedMarkerId = f.id ?: "food_$i"
+                                        focusNonce++
+                                    }
+                                }
                             )
                         }
                     }
@@ -490,8 +539,15 @@ fun InteractiveMapScreen(
                                 description = e.description,
                                 meta = e.cost,
                                 accent = androidx.compose.ui.graphics.Color(0xFF7E22CE),
-                                imageUrl = e.image,
-                                onFocusMap = (e.coordinates ?: dest.coordinates).let { c -> { focusTarget = c.lat to c.lng } }
+                                imageUrl = e.listImage,
+                                recordId = e.id,
+                                onFocusMap = (e.coordinates ?: dest.coordinates).let { c ->
+                                    {
+                                        focusTarget = c.lat to c.lng
+                                        selectedMarkerId = e.id
+                                        focusNonce++
+                                    }
+                                }
                             )
                         }
                     }
@@ -505,12 +561,19 @@ fun InteractiveMapScreen(
                             description = p.description,
                             meta = p.estimatedCost,
                             accent = MaterialTheme.colorScheme.primary,
-                            imageUrl = p.image,
-                            onFocusMap = p.coordinates?.let { c -> { focusTarget = c.lat to c.lng } }
+                            imageUrl = p.listImage,
+                            recordId = p.id,
+                            onFocusMap = p.coordinates?.let { c ->
+                                {
+                                    focusTarget = c.lat to c.lng
+                                    selectedMarkerId = p.id
+                                    focusNonce++
+                                }
+                            }
                         )
                     }
                 }
-                MapSection.FOOD -> items(dest.localFoods, key = { it.id ?: it.name }) { f ->
+                MapSection.FOOD -> itemsIndexed(dest.localFoods, key = { i, f -> "${f.id ?: f.name}_$i" }) { i, f ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         PlaceListCard(
                             area = areaLabel,
@@ -519,8 +582,15 @@ fun InteractiveMapScreen(
                             description = f.description,
                             meta = null,
                             accent = androidx.compose.ui.graphics.Color(0xFFB45309),
-                            imageUrl = f.image,
-                            onFocusMap = (f.coordinates ?: dest.coordinates).let { c -> { focusTarget = c.lat to c.lng } }
+                            imageUrl = f.listImage,
+                            recordId = f.id,
+                            onFocusMap = (f.coordinates ?: dest.coordinates).let { c ->
+                                {
+                                    focusTarget = c.lat to c.lng
+                                    selectedMarkerId = f.id ?: "food_$i"
+                                    focusNonce++
+                                }
+                            }
                         )
                     }
                 }
@@ -533,8 +603,15 @@ fun InteractiveMapScreen(
                             description = e.description,
                             meta = e.cost,
                             accent = androidx.compose.ui.graphics.Color(0xFF7E22CE),
-                            imageUrl = e.image,
-                            onFocusMap = (e.coordinates ?: dest.coordinates).let { c -> { focusTarget = c.lat to c.lng } }
+                            imageUrl = e.listImage,
+                            recordId = e.id,
+                            onFocusMap = (e.coordinates ?: dest.coordinates).let { c ->
+                                {
+                                    focusTarget = c.lat to c.lng
+                                    selectedMarkerId = e.id
+                                    focusNonce++
+                                }
+                            }
                         )
                     }
                 }
@@ -592,6 +669,7 @@ private fun PlaceListCard(
     meta: String? = null,
     accent: androidx.compose.ui.graphics.Color,
     imageUrl: String? = null,
+    recordId: String? = null,
     onFocusMap: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -618,13 +696,14 @@ private fun PlaceListCard(
                     onError = { loadFailed = true }
                 )
             } else {
-                `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
+                `in`.hiddenindia.app.ui.components.WikiVerifiedImage(
                     query = name,
                     category = badge,
+                    area = area,
+                    recordId = recordId,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp),
-                    isShimmering = false
+                        .height(130.dp)
                 )
             }
         } else {
@@ -635,6 +714,7 @@ private fun PlaceListCard(
                 query = name,
                 category = badge,
                 area = area,
+                recordId = recordId,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(130.dp)

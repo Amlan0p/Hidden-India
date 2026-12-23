@@ -163,6 +163,8 @@ fun MapViewer(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
     focusTarget: Pair<Double, Double>? = null,
+    selectedMarkerId: String? = null,
+    focusNonce: Int = 0,
     offlineOnly: Boolean = false
 ) {
     val context = LocalContext.current
@@ -364,16 +366,22 @@ fun MapViewer(
                                 setTag(tagIsPageLoaded, true)
                                 view?.evaluateJavascript("resizeMap()", null)
                                 val markersJson = getTag(tagMarkersJson) as? String
+                                val target = getTag(tagFocusTarget) as? Pair<*, *>
+                                val targetMarkerId = getTag(tagSelectedMarkerId) as? String
+                                val targetNonce = getTag(tagFocusNonce) as? Int ?: 0
+                                val skipFit = target != null && target.first is Double && target.second is Double
                                 if (!markersJson.isNullOrEmpty()) {
-                                    view?.evaluateJavascript("setMarkers($markersJson)", null)
+                                    view?.evaluateJavascript("setMarkers($markersJson, $skipFit)", null)
+                                    setTag(tagLastSentMarkersJson, markersJson)
                                 }
                                 val loc = getTag(tagUserLoc) as? Pair<*, *>
                                 if (loc != null && loc.first is Double && loc.second is Double) {
                                     view?.evaluateJavascript("setUserLocation(${loc.first}, ${loc.second}, null)", null)
                                 }
-                                val target = getTag(tagFocusTarget) as? Pair<*, *>
                                 if (target != null && target.first is Double && target.second is Double) {
-                                    view?.evaluateJavascript("focusOn(${target.first}, ${target.second}, 15)", null)
+                                    val idArg = if (targetMarkerId != null) JSONObject.quote(targetMarkerId) else "null"
+                                    view?.evaluateJavascript("focusOn(${target.first}, ${target.second}, 15, $idArg)", null)
+                                    setTag(tagLastFocusKey, "${target.first},${target.second},${targetMarkerId ?: ""},$targetNonce")
                                 }
                             }
                         }
@@ -423,16 +431,35 @@ fun MapViewer(
                         webView.setTag(tagMarkersJson, json)
                         webView.setTag(tagUserLoc, userLocation)
                         webView.setTag(tagFocusTarget, focusTarget)
+                        webView.setTag(tagSelectedMarkerId, selectedMarkerId)
+                        webView.setTag(tagFocusNonce, focusNonce)
                         webView.setTag(tagOfflineOnly, offlineOnly)
 
                         val isPageLoaded = webView.getTag(tagIsPageLoaded) as? Boolean ?: false
                         if (isPageLoaded && (currentUrl == null || currentUrl.startsWith("https://hiddenindia.app"))) {
-                            webView.evaluateJavascript("setMarkers($json)", null)
-                            userLocation?.let { (lat, lng) ->
-                                webView.evaluateJavascript("setUserLocation($lat, $lng, null)", null)
+                            val lastSentMarkers = webView.getTag(tagLastSentMarkersJson) as? String
+                            val focusKey = focusTarget?.let { (lat, lng) -> "$lat,$lng,${selectedMarkerId ?: ""},$focusNonce" }
+                            val lastFocusKey = webView.getTag(tagLastFocusKey) as? String
+                            val focusChanged = focusKey != null && focusKey != lastFocusKey
+
+                            if (json != lastSentMarkers) {
+                                val skipFit = focusTarget != null
+                                webView.evaluateJavascript("setMarkers($json, $skipFit)", null)
+                                webView.setTag(tagLastSentMarkersJson, json)
                             }
-                            focusTarget?.let { (lat, lng) ->
-                                webView.evaluateJavascript("focusOn($lat, $lng, 15)", null)
+
+                            val lastLoc = webView.getTag(tagLastSentUserLoc) as? Pair<*, *>
+                            if (userLocation != null && userLocation != lastLoc) {
+                                val (lat, lng) = userLocation
+                                webView.evaluateJavascript("setUserLocation($lat, $lng, null)", null)
+                                webView.setTag(tagLastSentUserLoc, userLocation)
+                            }
+
+                            if (focusChanged && focusTarget != null) {
+                                val (lat, lng) = focusTarget
+                                val idArg = if (selectedMarkerId != null) JSONObject.quote(selectedMarkerId) else "null"
+                                webView.evaluateJavascript("focusOn($lat, $lng, 15, $idArg)", null)
+                                webView.setTag(tagLastFocusKey, focusKey)
                             }
                         }
                     } catch (e: Exception) {
@@ -450,3 +477,8 @@ private const val tagUserLoc = 0x7f090003
 private const val tagFocusTarget = 0x7f090004
 private const val tagIsDark = 0x7f090005
 private const val tagOfflineOnly = 0x7f090006
+private const val tagSelectedMarkerId = 0x7f090007
+private const val tagFocusNonce = 0x7f090008
+private const val tagLastSentMarkersJson = 0x7f090009
+private const val tagLastFocusKey = 0x7f09000a
+private const val tagLastSentUserLoc = 0x7f09000b

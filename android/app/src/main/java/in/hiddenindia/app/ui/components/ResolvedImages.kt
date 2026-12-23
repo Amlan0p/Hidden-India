@@ -29,7 +29,7 @@ fun rememberResolvedImages(dest: Destination?, offlineOnly: Boolean = false): Ma
         }
         withContext(Dispatchers.IO) {
             for (id in ids) {
-                ImageRepository.imageUrlFor(context, id)?.let { resolved[id] = it }
+                ImageRepository.listUrlFor(context, id)?.let { resolved[id] = it }
             }
         }
     }

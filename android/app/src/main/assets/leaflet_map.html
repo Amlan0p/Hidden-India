@@ -54,12 +54,16 @@
       line-height: 32px !important;
       font-size: 16px !important;
     }
-    /* Port of createMarkerIcon's inline styles from web src/components/common/MapViewer.tsx */
-    .hi-marker {
-      display: flex; align-items: center; justify-content: center;
-      border-radius: 50%; box-sizing: border-box;
+    /* Redesigned crisp teardrop SVG map pins */
+    .hi-marker-icon {
+      background: transparent !important;
+      border: none !important;
     }
-    .hi-marker .material-icons-fallback { color: #fff; font-size: 16px; font-weight: bold; }
+    .hi-marker-pin {
+      display: block;
+      line-height: 0;
+      cursor: pointer;
+    }
     /* Rich popup content, port of web src/components/common/MapViewer.tsx's <Popup> */
     .leaflet-popup-content-wrapper {
       border-radius: 14px;
@@ -218,6 +222,9 @@
           tileLayer.getContainer().classList.remove('dark-tiles');
         }
       }
+      if (lastMarkersData && typeof setMarkers === 'function') {
+        setMarkers(lastMarkersData, true);
+      }
     }
     window.setTheme = setTheme;
 
@@ -241,44 +248,124 @@
     var markerLayer = L.layerGroup().addTo(map);
     var userLayer = L.layerGroup().addTo(map);
 
-    function colorFor(kind, isDark) {
-      if (kind === 'gem') return isDark ? '#ff8c00' : '#059669';
-      if (kind === 'food') return '#f59e0b';
-      if (kind === 'experience') return '#a855f7';
-      if (kind === 'center') return isDark ? '#ff8c00' : '#ff9933';
-      return isDark ? '#ffa726' : '#3b82f6';
-    }
+    var _hiGradSeq = 0;
 
-    function getIconSvg(kind, size) {
-      var s = size || 16;
+    function getPinPalette(kind, dark) {
+      var useDark = (dark !== undefined) ? dark : isDark;
+      var rim = useDark ? '#000000' : '#FFFFFF';
+      var fg = useDark ? '#000000' : '#FFFFFF';
+      var fgSoft = useDark ? 'rgba(0,0,0,0.52)' : 'rgba(255,255,255,0.58)';
+      var fgTint = useDark ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.16)';
+      if (kind === 'center') {
+        return { top: '#FF8C1A', bot: '#C2410C', rim: rim, fg: fg, fgSoft: fgSoft, fgTint: fgTint, ring: useDark ? 'rgba(0,0,0,0.34)' : 'rgba(255,255,255,0.34)', halo: '#FF7A00' };
+      }
       if (kind === 'gem') {
-        return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor"><path d="M12 2L3 9l9 13 9-13-9-7zm0 3.2L17.6 9H6.4L12 5.2zM5.5 10.5h4.1L12 18.2 5.5 10.5zm6.5 7.7V10.5h4.1L12 18.2z"/></svg>';
+        return { top: '#14B8A6', bot: '#0F766E', rim: rim, fg: fg, fgSoft: fgSoft, fgTint: fgTint, facet: useDark ? '#042F2E' : '#CCFBF1', ring: useDark ? 'rgba(0,0,0,0.30)' : 'rgba(255,255,255,0.30)', halo: null };
       }
       if (kind === 'food') {
-        return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/></svg>';
+        return { top: '#FBBF24', bot: '#D97706', rim: rim, fg: fg, fgSoft: fgSoft, fgTint: fgTint, ring: useDark ? 'rgba(0,0,0,0.32)' : 'rgba(255,255,255,0.32)', halo: null };
       }
       if (kind === 'experience') {
-        return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm2.19-12.19L8.5 11.5l3.69 5.69 5.69-3.69-3.69-5.69zm-1.07 4.76c-.6 0-1.07-.48-1.07-1.07s.48-1.07 1.07-1.07 1.07.48 1.07 1.07-.48 1.07-1.07 1.07z"/></svg>';
+        return { top: '#A855F7', bot: '#6B21A8', rim: rim, fg: fg, fgSoft: fgSoft, fgTint: fgTint, ring: useDark ? 'rgba(0,0,0,0.30)' : 'rgba(255,255,255,0.30)', halo: null };
       }
-      if (kind === 'center') {
-        return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>';
-      }
-      // default: monument / landmark
-      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor"><path d="M12 3L2 12h3v8h14v-8h3L12 3zm0 2.84L18 11v7H6v-7l6-5.16zM10 13h4v5h-4v-5z"/></svg>';
+      // default: 'place' (Key Place / Heritage Landmark)
+      return { top: '#3B82F6', bot: '#1E40AF', rim: rim, fg: fg, fgSoft: fgSoft, fgTint: fgTint, ring: useDark ? 'rgba(0,0,0,0.30)' : 'rgba(255,255,255,0.30)', halo: null };
     }
 
-    function makeIcon(kind, size) {
-      var bg = isDark ? '#101010' : '#ffffff';
-      var color = colorFor(kind, isDark);
-      var iconSize = Math.round(size * 0.52);
-      var iconSvg = getIconSvg(kind, iconSize);
-      var html = '<div class="hi-marker" style="width:' + size + 'px;height:' + size + 'px;' +
-        'background:' + bg + ';border:2px solid ' + color + ';border-radius:50%;' +
-        'display:flex;align-items:center;justify-content:center;color:' + color + ';' +
-        'box-shadow:0 2px 6px rgba(0,0,0,0.6);">' +
-        iconSvg +
+    function getPinGlyph(kind, p) {
+      var fg = p.fg;
+      var fgSoft = p.fgSoft;
+      var fgTint = p.fgTint;
+      if (kind === 'center') {
+        // Stylized 4-point beacon star + inner dot (avoids pin-inside-pin)
+        return '<g transform="translate(20, 17.5)">' +
+          '<circle cx="0" cy="0" r="8.2" fill="' + fgTint + '" stroke="' + fg + '" stroke-width="1.35"/>' +
+          '<path d="M0 -6.4 L1.75 -1.75 L6.4 0 L1.75 1.75 L0 6.4 L-1.75 1.75 L-6.4 0 L-1.75 -1.75 Z" fill="' + fg + '"/>' +
+          '<circle cx="0" cy="0" r="1.4" fill="#C2410C"/>' +
+          '</g>';
+      }
+      if (kind === 'gem') {
+        // Faceted diamond gem with subtle crown facet & sparkle
+        return '<g transform="translate(20, 18)">' +
+          '<path d="M-4.6 -5.6 H4.6 L8.1 -1.2 L0 7.6 L-8.1 -1.2 Z" fill="' + fg + '"/>' +
+          '<path d="M-8.1 -1.2 H8.1" stroke="' + p.top + '" stroke-width="1.0" stroke-opacity="0.55"/>' +
+          '<path d="M-4.6 -5.6 L-2.4 -1.2 L0 7.6 L2.4 -1.2 L4.6 -5.6" fill="none" stroke="' + p.top + '" stroke-width="0.95" stroke-opacity="0.5"/>' +
+          '<path d="M-4.6 -5.6 L-2.4 -1.2 H2.4 L4.6 -5.6 Z" fill="' + p.facet + '" fill-opacity="0.55"/>' +
+          '<path d="M6.8 -8.2 L7.4 -6.6 L9 -6 L7.4 -5.4 L6.8 -3.8 L6.2 -5.4 L4.6 -6 L6.2 -6.6 Z" fill="' + fg + '"/>' +
+          '</g>';
+      }
+      if (kind === 'food') {
+        // Clean modern rounded fork & spoon
+        return '<g transform="translate(20, 17.8)" fill="' + fg + '">' +
+          '<rect x="-5.9" y="-6.8" width="1.15" height="4.8" rx="0.55"/>' +
+          '<rect x="-3.9" y="-6.8" width="1.15" height="4.8" rx="0.55"/>' +
+          '<rect x="-1.9" y="-6.8" width="1.15" height="4.8" rx="0.55"/>' +
+          '<path d="M-5.9 -3.2 C-5.9 -0.6 -4.6 0.4 -3.32 0.4 C-2.05 0.4 -0.75 -0.6 -0.75 -3.2 Z"/>' +
+          '<rect x="-4.12" y="-0.2" width="1.6" height="7.4" rx="0.8"/>' +
+          '<ellipse cx="3.85" cy="-3.2" rx="2.55" ry="3.7"/>' +
+          '<rect x="3.05" y="-0.1" width="1.6" height="7.3" rx="0.8"/>' +
+          '</g>';
+      }
+      if (kind === 'experience') {
+        // Bold dual-tone compass needle inside crisp ring
+        return '<g transform="translate(20, 17.5)">' +
+          '<circle cx="0" cy="0" r="8.2" fill="none" stroke="' + fg + '" stroke-width="1.5" stroke-opacity="0.92"/>' +
+          '<path d="M5.2 -5.2 L2.0 2.0 L-2.0 -2.0 Z" fill="' + fg + '"/>' +
+          '<path d="M-5.2 5.2 L-2.0 -2.0 L2.0 2.0 Z" fill="' + fgSoft + '"/>' +
+          '<circle cx="0" cy="0" r="1.5" fill="#6B21A8"/>' +
+          '<circle cx="0" cy="0" r="0.7" fill="' + fg + '"/>' +
+          '</g>';
+      }
+      // default: 'place' — classical heritage monument pavilion
+      return '<g transform="translate(20, 18)" fill="' + fg + '">' +
+        '<circle cx="0" cy="-7.2" r="1.1"/>' +
+        '<path d="M-8.0 -2.2 L0 -6.6 L8.0 -2.2 Z"/>' +
+        '<rect x="-7.6" y="-1.3" width="15.2" height="1.25" rx="0.4"/>' +
+        '<rect x="-6.0" y="0.65" width="2.0" height="4.8" rx="0.35"/>' +
+        '<rect x="-1.0" y="0.65" width="2.0" height="4.8" rx="0.35"/>' +
+        '<rect x="4.0" y="0.65" width="2.0" height="4.8" rx="0.35"/>' +
+        '<rect x="-7.4" y="5.9" width="14.8" height="1.35" rx="0.45"/>' +
+        '<rect x="-8.4" y="7.55" width="16.8" height="1.35" rx="0.5"/>' +
+        '</g>';
+    }
+
+    function makePinSvg(kind, w, h, dark) {
+      var p = getPinPalette(kind, dark);
+      var gid = 'hi-pg-' + (++_hiGradSeq);
+      var shadow = kind === 'center'
+        ? '<ellipse cx="20" cy="44.8" rx="9.5" ry="3.0" fill="' + p.halo + '" fill-opacity="0.28" stroke="' + p.halo + '" stroke-opacity="0.58" stroke-width="1"/>' +
+          '<ellipse cx="20" cy="44.8" rx="5.5" ry="1.8" fill="#000000" fill-opacity="0.26"/>'
+        : '<ellipse cx="20" cy="45.0" rx="6.0" ry="2.0" fill="#000000" fill-opacity="0.26"/>';
+      var pinPath = 'M20 2.6C11.49 2.6 4.6 9.49 4.6 18c0 10.2 12.65 22.85 14.32 24.42a1.58 1.58 0 0 0 2.16 0C22.75 40.85 35.4 28.2 35.4 18c0-8.51-6.89-15.4-15.4-15.4z';
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 49" width="' + w + '" height="' + h + '" style="display:block;overflow:visible;">' +
+        '<defs>' +
+          '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="' + p.top + '"/>' +
+            '<stop offset="100%" stop-color="' + p.bot + '"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        shadow +
+        '<path d="' + pinPath + '" fill="url(#' + gid + ')" stroke="' + p.rim + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+        '<circle cx="20" cy="17.8" r="11.6" fill="none" stroke="' + p.ring + '" stroke-width="0.9"/>' +
+        getPinGlyph(kind, p) +
+        '</svg>';
+    }
+
+    function makeIcon(kind, width) {
+      var w = width || 32;
+      var h = Math.round(w * 49 / 40);
+      var anchorY = Math.round(h * 44.5 / 49);
+      var popupY = -Math.round(h * 40 / 49);
+      var html = '<div class="hi-marker-pin" style="width:' + w + 'px;height:' + h + 'px;">' +
+        makePinSvg(kind, w, h) +
         '</div>';
-      return L.divIcon({ html: html, className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+      return L.divIcon({
+        html: html,
+        className: 'hi-marker-icon',
+        iconSize: [w, h],
+        iconAnchor: [w / 2, anchorY],
+        popupAnchor: [0, popupY]
+      });
     }
 
     function escapeHtml(s) {
@@ -320,31 +407,62 @@
       return html;
     }
 
+    var markersById = {};
+    var activeMarkerId = null;
+    var isRebuildingMarkers = false;
+    var lastMarkersData = null;
+
     // Called from Kotlin: setMarkers([{id,lat,lng,name,kind,isCenter,image,description,
-    // category,insiderTip,bestTimeOfDay,estimatedCost}])
-    function setMarkers(data) {
+    // category,insiderTip,bestTimeOfDay,estimatedCost}], skipFit)
+    function setMarkers(data, skipFit) {
       try {
         resizeMap();
-        markerLayer.clearLayers();
         var items = (typeof data === 'string') ? JSON.parse(data) : data;
         if (!Array.isArray(items)) return;
+        lastMarkersData = items;
+
+        var restoreId = activeMarkerId;
+        var hadPopupOpen = !!(restoreId && markersById[restoreId] && markersById[restoreId].isPopupOpen());
+
+        isRebuildingMarkers = true;
+        markerLayer.clearLayers();
+        markersById = {};
         var bounds = [];
         items.forEach(function (p) {
-          var size = p.isCenter ? 44 : (p.kind === 'gem' ? 38 : 30);
-          var marker = L.marker([p.lat, p.lng], { icon: makeIcon(p.isCenter ? 'center' : p.kind, size) });
-          marker.bindPopup(buildPopupHtml(p), { maxWidth: 260 });
+          var kind = p.isCenter ? 'center' : p.kind;
+          var width = p.isCenter ? 42 : (p.kind === 'gem' ? 36 : 32);
+          var zOffset = p.isCenter ? 300 : (p.kind === 'gem' ? 200 : 100);
+          var marker = L.marker([p.lat, p.lng], { icon: makeIcon(kind, width), zIndexOffset: zOffset });
+          marker.bindPopup(buildPopupHtml(p), {
+            maxWidth: 260,
+            autoPan: true,
+            autoPanPaddingTopLeft: [46, 16],
+            autoPanPaddingBottomRight: [16, 16]
+          });
           marker.on('click', function () {
+            activeMarkerId = p.id;
             if (window.Android && window.Android.onMarkerClick) {
               window.Android.onMarkerClick(p.id);
             }
           });
+          marker.on('popupclose', function () {
+            if (!isRebuildingMarkers && activeMarkerId === p.id) {
+              activeMarkerId = null;
+            }
+          });
           marker.addTo(markerLayer);
+          markersById[p.id] = marker;
           bounds.push([p.lat, p.lng]);
         });
-        if (bounds.length > 0) {
+        isRebuildingMarkers = false;
+
+        if (!skipFit && !restoreId && bounds.length > 0) {
           map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+        } else if (hadPopupOpen && restoreId && markersById[restoreId]) {
+          markersById[restoreId].openPopup();
         }
       } catch (err) {
+        isRebuildingMarkers = false;
         console.error('setMarkers error:', err);
       }
     }
@@ -363,10 +481,19 @@
       }
     }
 
-    function focusOn(lat, lng, zoom) {
+    function focusOn(lat, lng, zoom, markerId) {
       try {
         resizeMap();
-        map.setView([lat, lng], zoom || 14);
+        activeMarkerId = markerId || null;
+        map.setView([lat, lng], zoom || 15);
+        if (markerId && markersById[markerId]) {
+          var targetMarker = markersById[markerId];
+          setTimeout(function () {
+            if (activeMarkerId === markerId && markersById[markerId] === targetMarker) {
+              targetMarker.openPopup();
+            }
+          }, 80);
+        }
       } catch (err) {
         console.error('focusOn error:', err);
       }

@@ -448,6 +448,24 @@ fun AppNavigationHost(
                             viewModel.selectedDestination.value = destination
                             navController.navigate("chat")
                         },
+                        onViewPlaceOnMap = { destinationId, placeId, lat, lng ->
+                            viewModel.pendingMapFocus.value = MainViewModel.MapFocusRequest(
+                                destinationId = destinationId,
+                                markerId = placeId,
+                                lat = lat,
+                                lng = lng,
+                                section = "ALL"
+                            )
+                            val startId = navController.graph.findStartDestination().id
+                            navController.navigate("${Screen.MapExplorer.route}?offline=$isOfflineOnly") {
+                                popUpTo(startId) {
+                                    inclusive = false
+                                    saveState = false
+                                }
+                                launchSingleTop = true
+                                restoreState = false
+                            }
+                        },
                         isOfflineOnly = isOfflineOnly
                     )
                 }

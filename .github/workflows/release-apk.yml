@@ -41,5 +41,5 @@ jobs:
         run: |
           gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
             --target "${{ github.sha }}" \
-            --title "Hidden India $TAG — Navigation Fix & Neon Backend" \
-            --notes "Built from \`${{ github.sha }}\`: fixes Offline -> Topography -> Map tab navigation plus SOS and Profile navigation, backed by Neon PostgreSQL on Render. Uninstall v1.0.0 first if upgrading from a different debug signature."
+            --title "Hidden India $TAG" \
+            --notes "Built from \`${{ github.sha }}\`: redesigned light/dark map teardrop pins, View on Map opens Map tab with popup selected, category-specific itinerary icons, faster direct-first image loading with thumbnails, and Retry button for failed images."

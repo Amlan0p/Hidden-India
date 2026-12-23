@@ -92,6 +92,7 @@ fun DestinationDetailScreen(
     onBack: () -> Unit,
     onPlanTrip: (Destination) -> Unit,
     onAskAi: (Destination) -> Unit,
+    onViewPlaceOnMap: (destinationId: String, placeId: String, lat: Double, lng: Double) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
     isOfflineOnly: Boolean = false
 ) {
@@ -133,16 +134,22 @@ fun DestinationDetailScreen(
                         .fillMaxWidth()
                         .height(280.dp)
                 ) {
-                    val heroModel = remember(destination.coverImage, isOfflineOnly) {
+                    var heroLoadFailed by remember(destination.coverImage) { mutableStateOf(false) }
+                    var heroRetryNonce by remember(destination.coverImage) { mutableStateOf(0) }
+                    val heroModel = remember(destination.coverImage, isOfflineOnly, heroRetryNonce) {
                         val builder = ImageRequest.Builder(context)
                             .data(destination.coverImage.takeIf { it.isNotEmpty() }) // no stock fallback: only real Wikimedia photos
-                            .crossfade(true)
+                            .crossfade(200)
+                        if (heroRetryNonce > 0) {
+                            builder
+                                .setParameter("retry_nonce", heroRetryNonce)
+                                .memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
+                        }
                         if (isOfflineOnly) {
                             builder.networkCachePolicy(coil.request.CachePolicy.DISABLED)
                         }
                         builder.build()
                     }
-                    var heroLoadFailed by remember(destination.coverImage) { mutableStateOf(false) }
                     if (destination.coverImage.isNotBlank() && !heroLoadFailed) {
                         AsyncImage(
                             model = heroModel,
@@ -156,7 +163,15 @@ fun DestinationDetailScreen(
                             query = destination.name,
                             category = destination.category,
                             modifier = Modifier.fillMaxSize(),
-                            isShimmering = false
+                            isShimmering = false,
+                            onRetry = if (destination.coverImage.isNotBlank()) {
+                                {
+                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(destination.coverImage)
+                                    `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                    heroLoadFailed = false
+                                    heroRetryNonce++
+                                }
+                            } else null
                         )
                     }
 
@@ -511,7 +526,7 @@ fun DestinationDetailScreen(
                                             lng = c.lng,
                                             name = p.name,
                                             kind = if (p.isSecretGem) "gem" else "place",
-                                            image = p.image.ifBlank { resolvedSnap[p.id] ?: "" }.ifBlank { null },
+                                            image = p.listImage.ifBlank { resolvedSnap[p.id] ?: "" }.ifBlank { null },
                                             description = p.description.ifBlank { null },
                                             category = p.category.ifBlank { null },
                                             insiderTip = p.insiderTip.ifBlank { null },
@@ -530,7 +545,7 @@ fun DestinationDetailScreen(
                                         lng = c.lng,
                                         name = f.name,
                                         kind = "food",
-                                        image = f.image?.ifBlank { null } ?: resolvedSnap[f.id ?: "food_$i"],
+                                        image = f.listImage?.ifBlank { null } ?: resolvedSnap[f.id ?: "food_$i"],
                                         description = f.description.ifBlank { null },
                                         category = null,
                                         insiderTip = f.whereToTry.ifBlank { null }?.let { "Try it at: $it" },
@@ -547,7 +562,7 @@ fun DestinationDetailScreen(
                                         lng = c.lng,
                                         name = e.title,
                                         kind = "experience",
-                                        image = e.image?.ifBlank { null } ?: resolvedSnap[e.id],
+                                        image = e.listImage?.ifBlank { null } ?: resolvedSnap[e.id],
                                         description = e.description.ifBlank { null },
                                         category = e.category.ifBlank { null },
                                         insiderTip = e.communityHost.ifBlank { null }?.let { "Hosted by: $it" },
@@ -665,6 +680,7 @@ fun DestinationDetailScreen(
                                             category = place.category,
                                             area = "${destination.name}, ${destination.state}",
                                             offlineOnly = isOfflineOnly,
+                                            recordId = place.id,
                                             modifier = Modifier.fillMaxWidth().height(180.dp)
                                         )
                                     }
@@ -701,7 +717,7 @@ fun DestinationDetailScreen(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.testTag("btn_view_on_map_${place.id}").clickable {
-                                                mapFocusTarget = coords.lat to coords.lng
+                                                onViewPlaceOnMap(destination.id, place.id, coords.lat, coords.lng)
                                             }
                                         ) {
                                             Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))

@@ -23,18 +23,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Castle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
@@ -69,6 +74,7 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.data.ItineraryActivity
 import `in`.hiddenindia.app.ui.components.MapMarker
 import `in`.hiddenindia.app.ui.components.MapViewer
 import `in`.hiddenindia.app.ui.theme.ForestGreen
@@ -79,12 +85,91 @@ import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 
-private fun iconForCategory(category: String?): ImageVector = when (category) {
-    "Food" -> Icons.Default.LocalCafe
-    "Heritage" -> Icons.Default.Castle
-    "Nature" -> Icons.Default.Terrain
-    "Art" -> Icons.Default.Palette
-    else -> Icons.Default.Restaurant
+private data class ActivityStyle(
+    val icon: ImageVector,
+    val tint: Color,
+    val mapKind: String
+)
+
+private fun iconForCategory(category: String?, hint: String = ""): ActivityStyle {
+    val cat = (category ?: "").trim().lowercase()
+    val text = "$cat ${hint.lowercase()}"
+    return when {
+        cat == "food" || cat.contains("culinary") || cat.contains("dining") ->
+            ActivityStyle(Icons.Default.Restaurant, Color(0xFFF59E0B), "food")
+        cat == "cafe" || cat.contains("coffee") || cat.contains("tea") ->
+            ActivityStyle(Icons.Default.LocalCafe, Color(0xFFF59E0B), "food")
+        cat == "gem" || cat.contains("secret") || cat.contains("hidden gem") ->
+            ActivityStyle(Icons.Default.Diamond, Color(0xFF14B8A6), "gem")
+        cat == "experience" || cat.contains("workshop") || cat.contains("community") || cat.contains("craft") ->
+            ActivityStyle(Icons.Default.Explore, Color(0xFFA855F7), "experience")
+        cat.contains("beach") || cat.contains("coast") || cat.contains("island") ->
+            ActivityStyle(Icons.Default.BeachAccess, Color(0xFF14B8A6), "place")
+        cat.contains("art") || cat.contains("gallery") || cat.contains("textile") ->
+            ActivityStyle(Icons.Default.Palette, Color(0xFFEC4899), "place")
+        cat.contains("heritage") || cat.contains("history") || cat.contains("monument") ->
+            ActivityStyle(Icons.Default.Castle, Color(0xFF3B82F6), "place")
+        cat.contains("spiritual") || cat.contains("temple") || cat.contains("religious") ->
+            ActivityStyle(Icons.Default.AccountBalance, Color(0xFF3B82F6), "place")
+        cat.contains("nature") || cat.contains("mountain") || cat.contains("forest") || cat.contains("park") ->
+            ActivityStyle(
+                if (text.contains("beach") || text.contains("shore") || text.contains("coast") || text.contains("lagoon"))
+                    Icons.Default.BeachAccess else Icons.Default.Terrain,
+                Color(0xFF10B981),
+                "place"
+            )
+        // Keyword fallback when no explicit category is present
+        Regex("\\b(lunch|dinner|breakfast|brunch|meal|dish|eat|dine|cafe|coffee|tea|restaurant|roast|curry|biryani|thali|seafood|street food|bakery|dessert|snack|tasting|cuisine)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.Restaurant, Color(0xFFF59E0B), "food")
+        Regex("\\b(workshop|pottery|cooking class|kayak|kayaking|dive|diving|scuba|snorkel|snorkeling|safari|boat|cruise|ferry|tour|experience|session|homestay|village visit|dance|performance|stargazing|yoga|trek|hike|walk)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.Explore, Color(0xFFA855F7), "experience")
+        Regex("\\b(beach|shore|lagoon|bay|coast|coral|waterfall|lake|river|island|mangrove)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.BeachAccess, Color(0xFF14B8A6), "place")
+        Regex("\\b(fort|palace|castle|ruin|ruins|heritage|historic|memorial|stepwell|haveli|museum|monument|gate)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.Castle, Color(0xFF3B82F6), "place")
+        Regex("\\b(temple|shrine|church|mosque|monastery|ghat|ashram|spiritual)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.AccountBalance, Color(0xFF3B82F6), "place")
+        Regex("\\b(art|gallery|mural|sculpture|studio|handloom|weaving)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.Palette, Color(0xFFEC4899), "place")
+        Regex("\\b(hill|peak|forest|park|sanctuary|viewpoint|mountain|valley|cave|canyon|garden|sunrise|sunset|nature|reserve)\\b").containsMatchIn(text) ->
+            ActivityStyle(Icons.Default.Terrain, Color(0xFF10B981), "place")
+        else ->
+            ActivityStyle(Icons.Default.Place, Color(0xFFFF8C1A), "place")
+    }
+}
+
+private fun resolveActivityStyle(act: ItineraryActivity, destination: Destination?): ActivityStyle {
+    val hint = "${act.placeName} ${act.activity} ${act.description}"
+    if (destination != null) {
+        val town = destination.name.trim().lowercase()
+        val nameLower = act.placeName.trim().lowercase()
+
+        // Prefer exact matches before fuzzy matches
+        val exactFood = destination.localFoods.find { it.name.trim().lowercase() == nameLower }
+        if (exactFood != null) return iconForCategory("Food", hint)
+
+        val exactExp = destination.localExperiences.find { it.title.trim().lowercase() == nameLower }
+        if (exactExp != null) return iconForCategory("Experience", "${exactExp.category} $hint")
+
+        val exactPlace = destination.places.find { it.name.trim().lowercase() == nameLower }
+        if (exactPlace != null) {
+            return if (exactPlace.isSecretGem) iconForCategory("Gem", hint)
+            else iconForCategory(exactPlace.category, hint)
+        }
+
+        val matchedFood = destination.localFoods.find { matchesName(it.name, act.placeName, town) }
+        if (matchedFood != null) return iconForCategory("Food", hint)
+
+        val matchedExp = destination.localExperiences.find { matchesName(it.title, act.placeName, town) }
+        if (matchedExp != null) return iconForCategory("Experience", "${matchedExp.category} $hint")
+
+        val matchedPlace = destination.places.find { matchesName(it.name, act.placeName, town) }
+        if (matchedPlace != null) {
+            return if (matchedPlace.isSecretGem) iconForCategory("Gem", hint)
+            else iconForCategory(matchedPlace.category, hint)
+        }
+    }
+    return iconForCategory(null, hint)
 }
 
 /**
@@ -126,6 +211,51 @@ fun ItineraryResultScreen(
         if (state is AuthFormState.Error) {
             android.widget.Toast.makeText(context, state.message, android.widget.Toast.LENGTH_SHORT).show()
         }
+    }
+
+    val resolvedImages = remember(activeDayPlan, destinationData) {
+        val usedKeys = mutableSetOf<String>()
+        val map = mutableMapOf<String, Pair<String, String?>>() // thumbnailUrl -> optional fullUrl fallback
+        val town = destinationData?.name?.trim()?.lowercase() ?: ""
+        activeDayPlan?.activities?.forEach { act ->
+            val nameLower = act.placeName.trim().lowercase()
+
+            fun pickPlace(predicate: (String) -> Boolean) = destinationData?.places?.firstOrNull { place ->
+                val primary = place.listImage
+                predicate(place.name) && primary.isNotBlank() && !usedKeys.contains(place.image.ifBlank { primary })
+            }?.let { Pair(it.listImage, it.image.takeIf { full -> full.isNotBlank() && full != it.listImage }) to it.image.ifBlank { it.listImage } }
+
+            fun pickFood(predicate: (String) -> Boolean) = destinationData?.localFoods?.firstOrNull { food ->
+                val primary = food.listImage.orEmpty()
+                predicate(food.name) && primary.isNotBlank() && !usedKeys.contains(food.image.orEmpty().ifBlank { primary })
+            }?.let {
+                val primary = it.listImage.orEmpty()
+                val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
+                Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
+            }
+
+            fun pickExp(predicate: (String) -> Boolean) = destinationData?.localExperiences?.firstOrNull { exp ->
+                val primary = exp.listImage.orEmpty()
+                predicate(exp.title) && primary.isNotBlank() && !usedKeys.contains(exp.image.orEmpty().ifBlank { primary })
+            }?.let {
+                val primary = it.listImage.orEmpty()
+                val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
+                Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
+            }
+
+            val match = pickPlace { it.trim().lowercase() == nameLower }
+                ?: pickFood { it.trim().lowercase() == nameLower }
+                ?: pickExp { it.trim().lowercase() == nameLower }
+                ?: pickPlace { matchesName(it, act.placeName, town) }
+                ?: pickFood { matchesName(it, act.placeName, town) }
+                ?: pickExp { matchesName(it, act.placeName, town) }
+
+            if (match != null) {
+                usedKeys.add(match.second)
+                map[act.placeName] = match.first
+            }
+        }
+        map
     }
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -190,42 +320,6 @@ fun ItineraryResultScreen(
 
         val actualDays = plan.dayPlans.size
         val requestedDays = plan.requestedDays
-
-        val resolvedImages = remember(activeDayPlan, destinationData) {
-            val usedImages = mutableSetOf<String>()
-            val map = mutableMapOf<String, String?>()
-            val town = destinationData?.name?.trim()?.lowercase() ?: ""
-            activeDayPlan?.activities?.forEach { act ->
-                val matchedPlace = destinationData?.places?.firstOrNull { place ->
-                    matchesName(place.name, act.placeName, town) &&
-                        place.image.isNotBlank() &&
-                        !usedImages.contains(place.image)
-                }?.image
-                val matchedFood = if (matchedPlace == null) {
-                    destinationData?.localFoods?.firstOrNull { food ->
-                        matchesName(food.name, act.placeName, town) &&
-                            !food.image.isNullOrBlank() &&
-                            !usedImages.contains(food.image)
-                    }?.image
-                } else null
-                val matchedExp = if (matchedPlace == null && matchedFood == null) {
-                    destinationData?.localExperiences?.firstOrNull { exp ->
-                        matchesName(exp.title, act.placeName, town) &&
-                            !exp.image.isNullOrBlank() &&
-                            !usedImages.contains(exp.image)
-                    }?.image
-                } else null
-
-                val chosen = matchedPlace ?: matchedFood ?: matchedExp
-                if (chosen != null) {
-                    usedImages.add(chosen)
-                    map[act.placeName] = chosen
-                } else {
-                    map[act.placeName] = null
-                }
-            }
-            map
-        }
 
         LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Notice if requested days exceeds available content
@@ -339,14 +433,19 @@ fun ItineraryResultScreen(
                 }
 
                 items(day.activities) { act ->
-                    val placeImage = resolvedImages[act.placeName]
+                    val imagePair = resolvedImages[act.placeName]
+                    val actStyle = remember(act, destinationData) { resolveActivityStyle(act, destinationData) }
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(actStyle.tint.copy(alpha = 0.14f))
+                                .border(1.dp, actStyle.tint.copy(alpha = 0.35f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(iconForCategory(null), contentDescription = null, tint = TerracottaPrimary, modifier = Modifier.size(18.dp))
+                            Icon(actStyle.icon, contentDescription = null, tint = actStyle.tint, modifier = Modifier.size(18.dp))
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Card(
@@ -356,22 +455,59 @@ fun ItineraryResultScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Column {
-                                if (!placeImage.isNullOrEmpty()) {
-                                    var loadFailed by remember(placeImage) { mutableStateOf(false) }
-                                    if (!loadFailed) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(placeImage)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = act.placeName,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(120.dp)
-                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                                            onError = { loadFailed = true }
-                                        )
+                                if (imagePair != null) {
+                                    var useFallback by remember(imagePair) { mutableStateOf(false) }
+                                    var loadFailed by remember(imagePair) { mutableStateOf(false) }
+                                    var retryNonce by remember(imagePair) { mutableStateOf(0) }
+                                    val activeUrl = if (useFallback) imagePair.second else imagePair.first
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp)
+                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        if (!loadFailed && !activeUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = remember(activeUrl, retryNonce) {
+                                                    ImageRequest.Builder(context)
+                                                        .data(activeUrl)
+                                                        .crossfade(200)
+                                                        .apply {
+                                                            if (retryNonce > 0) {
+                                                                setParameter("retry_nonce", retryNonce)
+                                                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
+                                                            }
+                                                        }
+                                                        .build()
+                                                },
+                                                contentDescription = act.placeName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                                onError = {
+                                                    if (!useFallback && !imagePair.second.isNullOrBlank()) {
+                                                        useFallback = true
+                                                    } else {
+                                                        loadFailed = true
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
+                                                query = act.placeName,
+                                                category = act.activity.ifBlank { null },
+                                                isShimmering = false,
+                                                onRetry = {
+                                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
+                                                    imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
+                                                    `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                                                    useFallback = false
+                                                    loadFailed = false
+                                                    retryNonce++
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                     }
                                 }
                                 Column(modifier = Modifier.padding(12.dp)) {
@@ -435,14 +571,27 @@ fun ItineraryResultScreen(
     }
 
     if (showMapModal && destinationData != null && activeDayPlan != null) {
-        val markers = remember(activeDayPlan, destinationData) {
+        val markers = remember(activeDayPlan, destinationData, resolvedImages) {
             val town = destinationData.name.trim().lowercase()
             activeDayPlan.activities.mapIndexedNotNull { idx, act ->
                 val coords = destinationData.places.find { matchesName(it.name, act.placeName, town) }?.coordinates
                     ?: destinationData.localFoods.find { matchesName(it.name, act.placeName, town) }?.coordinates
                     ?: destinationData.localExperiences.find { matchesName(it.title, act.placeName, town) }?.coordinates
                     ?: destinationData.coordinates
-                MapMarker(id = "act_$idx", lat = coords.lat, lng = coords.lng, name = act.placeName, kind = "place")
+                val style = resolveActivityStyle(act, destinationData)
+                val img = resolvedImages[act.placeName]?.first
+                MapMarker(
+                    id = "act_$idx",
+                    lat = coords.lat,
+                    lng = coords.lng,
+                    name = act.placeName,
+                    kind = style.mapKind,
+                    image = img,
+                    description = act.description.ifBlank { null },
+                    insiderTip = act.insiderTip.ifBlank { null },
+                    bestTimeOfDay = act.timeSlot.ifBlank { null },
+                    estimatedCost = act.cost.ifBlank { null }
+                )
             }
         }
         Dialog(onDismissRequest = { showMapModal = false }) {

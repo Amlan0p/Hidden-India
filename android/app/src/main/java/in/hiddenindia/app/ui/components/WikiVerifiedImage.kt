@@ -6,21 +6,28 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Fort
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.TempleHindu
 import androidx.compose.material3.Icon
@@ -34,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -44,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import `in`.hiddenindia.app.SmartImageFetchInterceptor
 import `in`.hiddenindia.app.data.ImageRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,7 +66,7 @@ import `in`.hiddenindia.app.ui.theme.JetBrainsMono
  * runtime web search.
  *
  * If images don't load or cannot be verified with certainty:
- * Displays a clean, themed placeholder. Never injects a default Taj Mahal or random picture.
+ * Displays a clean, themed placeholder (with a Retry button when a load error occurred).
  */
 @Composable
 fun WikiVerifiedImage(
@@ -71,15 +81,28 @@ fun WikiVerifiedImage(
 ) {
     val context = LocalContext.current
     // The image comes from the verified image database by EXACT record ID.
-    val imageResult by produceState<String?>(initialValue = null, recordId, isThumbnail, offlineOnly) {
-        value = if (recordId.isNullOrBlank()) null
-        else withContext(Dispatchers.IO) {
-            if (isThumbnail) ImageRepository.listUrlFor(context, recordId)
-            else ImageRepository.imageUrlFor(context, recordId)
+    // Track lookup completion so we only shimmer while actually loading, not forever.
+    var isResolving by remember(recordId, isThumbnail, offlineOnly) { mutableStateOf(!recordId.isNullOrBlank()) }
+    var tryFullResFallback by remember(recordId) { mutableStateOf(false) }
+    var retryTrigger by remember(recordId) { mutableStateOf(0) }
+
+    val imageResult by produceState<String?>(initialValue = null, recordId, isThumbnail, tryFullResFallback, offlineOnly, retryTrigger) {
+        if (recordId.isNullOrBlank()) {
+            isResolving = false
+            value = null
+        } else {
+            isResolving = true
+            value = withContext(Dispatchers.IO) {
+                if (isThumbnail && !tryFullResFallback) {
+                    ImageRepository.listUrlFor(context, recordId) ?: ImageRepository.imageUrlFor(context, recordId)
+                } else {
+                    ImageRepository.imageUrlFor(context, recordId)
+                }
+            }
+            isResolving = false
         }
     }
 
-    var retryTrigger by remember { mutableStateOf(0) }
     var hasLoadError by remember(imageResult, retryTrigger) { mutableStateOf(false) }
 
     Box(
@@ -92,9 +115,14 @@ fun WikiVerifiedImage(
             val request = remember(currentImage, offlineOnly, retryTrigger) {
                 val builder = ImageRequest.Builder(context)
                     .data(currentImage)
-                    .crossfade(300)
+                    .crossfade(200)
+                if (retryTrigger > 0) {
+                    builder
+                        .setParameter("retry_nonce", retryTrigger)
+                        .memoryCachePolicy(CachePolicy.WRITE_ONLY)
+                }
                 if (offlineOnly) {
-                    builder.networkCachePolicy(coil.request.CachePolicy.DISABLED)
+                    builder.networkCachePolicy(CachePolicy.DISABLED)
                 }
                 builder.build()
             }
@@ -104,14 +132,31 @@ fun WikiVerifiedImage(
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
                 onError = {
-                    hasLoadError = true
+                    if (isThumbnail && !tryFullResFallback && !recordId.isNullOrBlank()) {
+                        tryFullResFallback = true
+                    } else {
+                        hasLoadError = true
+                    }
                 }
             )
         } else {
-            // Elegant themed placeholder — tapping retries if load failed
             ThemedImagePlaceholder(
                 query = query,
                 category = category,
+                isShimmering = isResolving,
+                onRetry = if (hasLoadError && !currentImage.isNullOrEmpty()) {
+                    {
+                        ImageRepository.clearFailure(currentImage)
+                        if (!recordId.isNullOrBlank()) {
+                            ImageRepository.listUrlFor(context, recordId)?.let { ImageRepository.clearFailure(it) }
+                            ImageRepository.imageUrlFor(context, recordId)?.let { ImageRepository.clearFailure(it) }
+                        }
+                        SmartImageFetchInterceptor.resetProxyCooldown()
+                        tryFullResFallback = false
+                        hasLoadError = false
+                        retryTrigger++
+                    }
+                } else null,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -123,7 +168,8 @@ fun ThemedImagePlaceholder(
     query: String,
     category: String?,
     modifier: Modifier = Modifier,
-    isShimmering: Boolean = true
+    isShimmering: Boolean = true,
+    onRetry: (() -> Unit)? = null
 ) {
     val alpha = if (isShimmering) {
         val transition = rememberInfiniteTransition(label = "shimmer")
@@ -180,22 +226,24 @@ fun ThemedImagePlaceholder(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(24.dp)
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = (category ?: "DISCOVER").uppercase(),
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = query,
@@ -206,6 +254,37 @@ fun ThemedImagePlaceholder(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
+            if (onRetry != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                        .border(
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { onRetry() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Retry loading image",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Retry",
+                        fontFamily = JetBrainsMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

@@ -42,8 +42,8 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 32
-            maxRequestsPerHost = 10
+            maxRequests = 48
+            maxRequestsPerHost = 12
         }
 
         val okHttpClient = OkHttpClient.Builder()
@@ -57,13 +57,11 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
                     .build()
                 chain.proceed(requestWithHeaders)
             }
-            // 2. Intelligent Backend Image Proxy Interceptor with direct fallback
-            .addInterceptor(ImageProxyInterceptor(BuildConfig.API_BASE_URL))
-            // 3. Transient error retry interceptor (backoff on 429/timeouts)
-            .addInterceptor(TransientRetryInterceptor())
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            // 2. Direct-CDN-first fetch with single transient retry and circuit-broken proxy fallback
+            .addInterceptor(SmartImageFetchInterceptor(BuildConfig.API_BASE_URL))
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .build()
 
         return ImageLoader.Builder(this)
@@ -109,13 +107,20 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
 }
 
 /**
- * Routes eligible Wikimedia and Unsplash image requests through the deployed backend image proxy.
- * Keeps the original image URL as the stable Coil cache key. If the proxy is sleeping or unavailable,
- * falls back seamlessly to direct Wikimedia download.
+ * Fetches Wikimedia/Unsplash images directly from the CDN edge first for lowest latency
+ * (avoiding cold-start delays on Render free-tier proxy). Falls back once to the backend
+ * /api/image-proxy if direct access fails (e.g. 403/429/5xx/network error), guarded by a
+ * 60-second circuit breaker so a sleeping/unavailable proxy never stalls image loading.
  */
-class ImageProxyInterceptor(private val baseUrl: String) : Interceptor {
+class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
     companion object {
         private val ALLOWED_PROXY_HOSTS = setOf("upload.wikimedia.org", "images.unsplash.com")
+        private const val PROXY_COOLDOWN_MS = 60_000L
+        @Volatile private var proxyDisabledUntilMs = 0L
+
+        fun resetProxyCooldown() {
+            proxyDisabledUntilMs = 0L
+        }
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -123,93 +128,76 @@ class ImageProxyInterceptor(private val baseUrl: String) : Interceptor {
         val originalUrl = originalRequest.url.toString()
         val host = originalRequest.url.host
 
-        // Only proxy supported image hosts and prevent double-proxying
-        if (host in ALLOWED_PROXY_HOSTS && !originalUrl.contains("/api/image-proxy") && baseUrl.isNotBlank()) {
+        // 1. Direct CDN fetch (fast path) with at most 1 short retry on transient rate-limit/5xx
+        var directResponse: Response? = null
+        var directError: IOException? = null
+        for (attempt in 0..1) {
+            try {
+                directResponse?.close()
+                directResponse = chain.proceed(originalRequest)
+                if (directResponse.isSuccessful) {
+                    if (attempt > 0) ImageDiagnostics.recordRetry(originalUrl, attempt, true)
+                    return directResponse
+                }
+                // Permanent 404/410: return immediately without wasting time on retry or proxy
+                if (directResponse.code == 404 || directResponse.code == 410) {
+                    return directResponse
+                }
+                if (attempt == 0 && (directResponse.code == 429 || directResponse.code in 502..504)) {
+                    Thread.sleep(250L)
+                    ImageDiagnostics.recordRetry(originalUrl, 1, false)
+                    continue
+                }
+                break
+            } catch (e: SocketTimeoutException) {
+                directError = e
+                break
+            } catch (e: IOException) {
+                directError = e
+                if (chain.call().isCanceled()) throw e
+                break
+            }
+        }
+
+        val shouldTryProxy = host in ALLOWED_PROXY_HOSTS &&
+            !originalUrl.contains("/api/image-proxy") &&
+            baseUrl.isNotBlank() &&
+            System.currentTimeMillis() >= proxyDisabledUntilMs &&
+            !chain.call().isCanceled()
+
+        // 2. Circuit-broken fallback to backend image proxy when direct CDN was blocked/failed
+        if (shouldTryProxy) {
             val encodedTarget = try {
                 URLEncoder.encode(originalUrl, "UTF-8")
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 null
             }
-
             if (encodedTarget != null) {
                 val proxyUrl = "${baseUrl.trimEnd('/')}/api/image-proxy?url=$encodedTarget"
                 val proxyRequest = originalRequest.newBuilder()
                     .url(proxyUrl)
                     .header("X-Target-Image-Host", host)
                     .build()
-
                 try {
                     val proxyResponse = chain.proceed(proxyRequest)
                     if (proxyResponse.isSuccessful) {
+                        directResponse?.close()
                         ImageDiagnostics.recordProxySuccess(originalUrl)
                         return proxyResponse
-                    } else {
-                        ImageDiagnostics.recordProxyFallback(originalUrl, proxyResponse.code, "Proxy returned ${proxyResponse.code}")
-                        proxyResponse.close()
                     }
+                    ImageDiagnostics.recordProxyFallback(originalUrl, proxyResponse.code, "Proxy returned ${proxyResponse.code}")
+                    if (proxyResponse.code >= 500 || proxyResponse.code == 429) {
+                        proxyDisabledUntilMs = System.currentTimeMillis() + PROXY_COOLDOWN_MS
+                    }
+                    proxyResponse.close()
                 } catch (e: Exception) {
+                    proxyDisabledUntilMs = System.currentTimeMillis() + PROXY_COOLDOWN_MS
                     ImageDiagnostics.recordProxyFallback(originalUrl, -1, e.message)
                 }
             }
         }
 
-        // Direct fetch fallback
-        return chain.proceed(originalRequest)
-    }
-}
-
-/**
- * Handles transient network failures (timeouts, 429 rate limiting, 5xx gateway errors)
- * using controlled exponential backoff without infinite loops.
- */
-class TransientRetryInterceptor : Interceptor {
-    companion object {
-        private const val MAX_RETRIES = 2
-    }
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        var response: Response? = null
-        var lastException: IOException? = null
-        val url = request.url.toString()
-
-        for (attempt in 0..MAX_RETRIES) {
-            try {
-                if (response != null) {
-                    response.close()
-                }
-                response = chain.proceed(request)
-
-                // If rate limited (429) or temporary gateway error (502/503/504), back off and retry
-                if ((response.code == 429 || response.code in 502..504) && attempt < MAX_RETRIES) {
-                    val backoffMs = 500L * (attempt + 1)
-                    Thread.sleep(backoffMs)
-                    ImageDiagnostics.recordRetry(url, attempt + 1, false)
-                    continue
-                }
-
-                if (attempt > 0 && response.isSuccessful) {
-                    ImageDiagnostics.recordRetry(url, attempt, true)
-                }
-                return response
-            } catch (e: SocketTimeoutException) {
-                lastException = e
-                if (attempt < MAX_RETRIES) {
-                    Thread.sleep(400L * (attempt + 1))
-                    ImageDiagnostics.recordRetry(url, attempt + 1, false)
-                    continue
-                }
-            } catch (e: IOException) {
-                lastException = e
-                if (attempt < MAX_RETRIES && !chain.call().isCanceled()) {
-                    Thread.sleep(400L * (attempt + 1))
-                    ImageDiagnostics.recordRetry(url, attempt + 1, false)
-                    continue
-                }
-            }
-        }
-
-        if (response != null) return response
-        throw lastException ?: IOException("Failed to load image after $MAX_RETRIES retries: $url")
+        if (directResponse != null) return directResponse
+        throw directError ?: IOException("Failed to load image: $originalUrl")
     }
 }

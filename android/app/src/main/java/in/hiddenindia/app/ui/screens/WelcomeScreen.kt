@@ -566,15 +566,37 @@ private fun WelcomeCatalogCard(destination: Destination, onClick: () -> Unit, mo
     ) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.6f)) {
             val candidateUrl = destination.listImage
+            val cardContext = androidx.compose.ui.platform.LocalContext.current
             var hasError by remember(candidateUrl) { mutableStateOf(false) }
+            var retryNonce by remember(candidateUrl) { mutableStateOf(0) }
             if (candidateUrl.isNotBlank() && !hasError) {
-                AsyncImage(model = candidateUrl, contentDescription = destination.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { hasError = true })
+                val req = remember(candidateUrl, retryNonce) {
+                    coil.request.ImageRequest.Builder(cardContext)
+                        .data(candidateUrl)
+                        .crossfade(200)
+                        .apply {
+                            if (retryNonce > 0) {
+                                setParameter("retry_nonce", retryNonce)
+                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
+                            }
+                        }
+                        .build()
+                }
+                AsyncImage(model = req, contentDescription = destination.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { hasError = true })
             } else {
                 ThemedImagePlaceholder(
                     query = destination.name,
                     category = destination.category,
                     modifier = Modifier.fillMaxSize(),
-                    isShimmering = false
+                    isShimmering = false,
+                    onRetry = if (candidateUrl.isNotBlank()) {
+                        {
+                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(candidateUrl)
+                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
+                            hasError = false
+                            retryNonce++
+                        }
+                    } else null
                 )
             }
             Row(modifier = Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
