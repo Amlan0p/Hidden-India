@@ -4,11 +4,20 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -16,30 +25,42 @@ import kotlin.math.pow
 import kotlin.math.tan
 
 /**
- * Port of web src/services/offlineTiles.ts. Before this, "Download Offline Bundle" on
- * Android only flipped a boolean flag (MainViewModel.toggleDownloadPack /
- * DestinationRepository) — no map tiles were ever actually fetched or cached, despite
- * OfflineVaultScreen's copy claiming "cached map tiles will load" in offline mode. This
- * downloads the real OSM raster tiles covering a destination's small osmBoundingBox
- * (~11km box, same zoom range as web) to local file storage, and MapViewer's WebView
- * serves them back via shouldInterceptRequest when offline — see MapViewer.kt.
+ * Downloads real OSM raster tiles covering a destination to local storage so MapViewer's
+ * WebView serves them offline via shouldInterceptRequest.
  *
- * Same courtesy limits as the web version: small area, modest zoom range, low
- * concurrency, brief pauses between batches — see
- * https://operations.osmfoundation.org/policies/tiles/
+ * Optimised for speed while staying polite to OpenStreetMap tile servers:
+ * - Full bbox at zoom 11..13 (~153 tiles) + street-level zoom 14 core around destination
+ *   center & key place pins (~11 extra tiles) = ~164 tiles avg vs ~551 previously (3.4× fewer).
+ * - Continuous Semaphore(6) worker pool (removes 138 blocking batch barriers + 13.8s sleep).
+ * - HTTP/2 + ConnectionPool + IPv4-first DNS + tight connect/read timeouts.
  */
 object OfflineTileCache {
 
     const val MIN_TILE_ZOOM = 11
     const val MAX_TILE_ZOOM = 14
-    private const val CONCURRENCY = 4
-    private const val BATCH_DELAY_MS = 100L
+    const val OVERVIEW_MAX_ZOOM = 13
+    private const val CONCURRENCY = 6
     private const val ESTIMATED_BYTES_PER_TILE = 18_000L
 
     private val subdomains = listOf("a", "b", "c")
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 12
+            maxRequestsPerHost = 6
+        })
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = Dns.SYSTEM.lookup(hostname)
+                val v4 = addresses.filterIsInstance<Inet4Address>()
+                val others = addresses.filter { it !is Inet4Address }
+                return v4 + others
+            }
+        })
+        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+        .retryOnConnectionFailure(true)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
     data class TileCoord(val z: Int, val x: Int, val y: Int)
@@ -71,6 +92,34 @@ object OfflineTileCache {
         return tiles
     }
 
+    /**
+     * Fast offline tile set for a destination:
+     * - Full bounding box at z11..13 for seamless regional panning/zooming.
+     * - Targeted street-level z14 tiles (3×3 around center + every key place pin).
+     * Cuts tile count by ~3.4× (~551 → ~164 tiles) with zero loss of detail at pins.
+     */
+    fun computeOptimizedTileList(destination: Destination): List<TileCoord> {
+        val bbox = destination.osmBoundingBox ?: return emptyList()
+        if (bbox.size < 4) return emptyList()
+
+        val result = linkedSetOf<TileCoord>()
+        result.addAll(computeTileList(bbox, MIN_TILE_ZOOM, OVERVIEW_MAX_ZOOM))
+
+        val cx = lonToTileX(destination.coordinates.lng, MAX_TILE_ZOOM)
+        val cy = latToTileY(destination.coordinates.lat, MAX_TILE_ZOOM)
+        for (dx in -1..1) {
+            for (dy in -1..1) {
+                result.add(TileCoord(MAX_TILE_ZOOM, cx + dx, cy + dy))
+            }
+        }
+        destination.places.forEach { place ->
+            place.coordinates?.let { pc ->
+                result.add(TileCoord(MAX_TILE_ZOOM, lonToTileX(pc.lng, MAX_TILE_ZOOM), latToTileY(pc.lat, MAX_TILE_ZOOM)))
+            }
+        }
+        return result.toList()
+    }
+
     private fun tileDir(context: Context): File =
         File(context.filesDir, "offline_tiles").apply { if (!exists()) mkdirs() }
 
@@ -90,11 +139,11 @@ object OfflineTileCache {
     private suspend fun fetchAndCacheTile(context: Context, tile: TileCoord): Boolean = withContext(Dispatchers.IO) {
         val dest = tileFile(context, tile.z, tile.x, tile.y)
         if (dest.exists() && dest.length() > 0) return@withContext true
-        val temp = File(dest.parentFile, "${dest.name}.${System.currentTimeMillis()}.tmp")
+        val temp = File(dest.parentFile, "${dest.name}.${System.nanoTime()}.tmp")
         try {
             val request = Request.Builder()
                 .url(tileNetworkUrl(tile.z, tile.x, tile.y))
-                .header("User-Agent", "HiddenIndia-Android/1.0 (contact@hiddenindia.app)")
+                .header("User-Agent", "HiddenIndia-Android/2.0 (contact@hiddenindia.app)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext false
@@ -115,29 +164,36 @@ object OfflineTileCache {
                 temp.delete()
                 false
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             try { temp.delete() } catch (_: Exception) { }
             false
         }
     }
 
-    /** Downloads all given tiles with limited concurrency, reporting progress as it goes. */
+    /** Downloads all given tiles using a continuous Semaphore worker pool, reporting progress. */
     suspend fun downloadTiles(
         context: Context,
-        tiles: List<OfflineTileCache.TileCoord>,
+        tiles: List<TileCoord>,
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Pair<Int, Int> = withContext(Dispatchers.IO) {
-        var succeeded = 0
-        var failed = 0
-        var done = 0
-        tiles.chunked(CONCURRENCY).forEach { batch ->
-            val results = batch.map { tile -> async { fetchAndCacheTile(context, tile) } }.awaitAll()
-            results.forEach { if (it) succeeded++ else failed++ }
-            done += batch.size
-            onProgress?.invoke(done, tiles.size)
-            if (done < tiles.size) delay(BATCH_DELAY_MS)
+        if (tiles.isEmpty()) return@withContext 0 to 0
+
+        val semaphore = Semaphore(CONCURRENCY)
+        val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+
+        coroutineScope {
+            tiles.map { tile ->
+                async {
+                    val ok = semaphore.withPermit { fetchAndCacheTile(context, tile) }
+                    if (ok) succeeded.incrementAndGet() else failed.incrementAndGet()
+                    onProgress?.invoke(done.incrementAndGet(), tiles.size)
+                }
+            }.awaitAll()
         }
-        succeeded to failed
+
+        succeeded.get() to failed.get()
     }
 
     fun deleteCachedTiles(context: Context, tiles: List<TileCoord>) {

@@ -91,9 +91,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             OfflineImageCache.downloadImagesForDestination(context, dest)
                         }
                         val tileJob = async {
-                            val bbox = dest.osmBoundingBox
-                            if (bbox != null && bbox.size >= 4) {
-                                val tiles = OfflineTileCache.computeTileList(bbox)
+                            val tiles = OfflineTileCache.computeOptimizedTileList(dest)
+                            if (tiles.isNotEmpty()) {
                                 OfflineTileCache.downloadTiles(context, tiles)
                             } else 0 to 0
                         }
@@ -247,6 +246,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleDownloadPack(destId: String) {
+        val isEnabling = !_downloadedPackIds.value.contains(destId)
+        if (isEnabling && _isOfflineMode.value) {
+            val ctx = getApplication<Application>().applicationContext
+            android.widget.Toast.makeText(ctx, "Strict Offline Mode is active — turn it off to download packs.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val updated = repository.toggleDownloadPack(destId)
         val current = _downloadedPackIds.value.toMutableSet()
         if (updated) current.add(destId) else current.remove(destId)
@@ -265,9 +271,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         OfflineImageCache.downloadImagesForDestination(context, destination)
                     }
                     val tileJob = async {
-                        val bbox = destination.osmBoundingBox
-                        if (bbox != null && bbox.size >= 4) {
-                            val tiles = OfflineTileCache.computeTileList(bbox)
+                        val tiles = OfflineTileCache.computeOptimizedTileList(destination)
+                        if (tiles.isNotEmpty()) {
                             OfflineTileCache.downloadTiles(context, tiles)
                         } else 0 to 0
                     }
@@ -277,12 +282,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _downloadingPackIds.value = _downloadingPackIds.value - destId
                 }
             } else {
-                // Delete cached map tiles
+                // Delete both the new optimized core tiles and any legacy full z11-14 bbox tiles
+                val toDelete = linkedSetOf<OfflineTileCache.TileCoord>()
+                toDelete.addAll(OfflineTileCache.computeOptimizedTileList(destination))
                 destination.osmBoundingBox?.let { bbox ->
-                    if (bbox.size >= 4) {
-                        val tiles = OfflineTileCache.computeTileList(bbox)
-                        OfflineTileCache.deleteCachedTiles(context, tiles)
-                    }
+                    if (bbox.size >= 4) toDelete.addAll(OfflineTileCache.computeTileList(bbox))
+                }
+                if (toDelete.isNotEmpty()) {
+                    OfflineTileCache.deleteCachedTiles(context, toDelete.toList())
                 }
                 // Delete cached images that are not referenced by other remaining downloaded destinations
                 val remaining = _allDestinations.value.filter {

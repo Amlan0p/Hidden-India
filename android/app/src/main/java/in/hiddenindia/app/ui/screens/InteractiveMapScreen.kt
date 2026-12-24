@@ -180,7 +180,7 @@ fun InteractiveMapScreen(
         allDestinations.find { it.id == selectedDestId } ?: allDestinations.firstOrNull()
     }
 
-    val resolvedImages = `in`.hiddenindia.app.ui.components.rememberResolvedImages(currentDest)
+    val resolvedImages = `in`.hiddenindia.app.ui.components.rememberResolvedImages(currentDest, offlineOnly)
     val resolvedSnapshot = resolvedImages.toMap()
     val areaLabel = currentDest?.let { "${it.name}, ${it.state}" }
 

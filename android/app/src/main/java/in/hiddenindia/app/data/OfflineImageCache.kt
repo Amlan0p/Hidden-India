@@ -1,14 +1,25 @@
 package `in`.hiddenindia.app.data
 
 import android.content.Context
+import coil.Coil
+import `in`.hiddenindia.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -16,22 +27,38 @@ import java.util.concurrent.TimeUnit
  * Manages caching and offline persistence of destination imagery (cover images,
  * places of interest, authentic local food dishes, and local experiences).
  *
- * When an offline destination bundle is downloaded via toggleDownloadPack, all images
- * for that destination are fetched via OkHttpClient with a Wikimedia-compliant User-Agent
- * and persisted to the app's internal storage (`context.filesDir/offline_images/`).
- *
- * The Coil ImageLoader interceptor (see OfflineImageInterceptor) and MapViewer's WebViewClient
- * automatically detect and serve these offline files without touching the network, ensuring
- * that the app looks rich and fully visual even in zero-network simulation / offline mode.
+ * Optimised for fast offline bundle downloads:
+ * - Reuses images already present in Coil's disk cache in 0 ms (zero network bytes).
+ * - Continuous Semaphore(6) worker pool (no head-of-line barrier batches or artificial sleep).
+ * - HTTP/2 + keep-alive ConnectionPool + IPv4-first DNS + tight connect/read timeouts.
+ * - Falls back to the backend /api/image-proxy on HTTP 429 rate-limit bursts.
  */
 object OfflineImageCache {
 
-    private const val CONCURRENCY = 4
-    private const val BATCH_DELAY_MS = 60L
+    private const val CONCURRENCY = 6
+    private const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10_000L
+    private const val MAX_RATE_LIMIT_COOLDOWN_MS = 15_000L
+    private val ALLOWED_PROXY_HOSTS = setOf("upload.wikimedia.org", "images.unsplash.com")
+    @Volatile private var directCooldownUntilMs = 0L
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 8
+        })
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = Dns.SYSTEM.lookup(hostname)
+                val v4 = addresses.filterIsInstance<Inet4Address>()
+                val others = addresses.filter { it !is Inet4Address }
+                return v4 + others
+            }
+        })
+        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+        .retryOnConnectionFailure(true)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -79,42 +106,116 @@ object OfflineImageCache {
         return urls.toList()
     }
 
+    private fun copyFromCoilDiskCache(context: Context, url: String, dest: File): Boolean {
+        val temp = File(dest.parentFile, "${dest.name}.${Thread.currentThread().id}.coil.tmp")
+        return try {
+            val diskCache = Coil.imageLoader(context).diskCache ?: return false
+            val copied = diskCache.openSnapshot(url)?.use { snapshot ->
+                val dataFile = snapshot.data.toFile()
+                if (!dataFile.exists() || dataFile.length() == 0L) return@use false
+                dataFile.inputStream().use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                temp.exists() && temp.length() > 0L
+            } ?: false
+            if (copied) {
+                commitTempFile(temp, dest)
+            } else {
+                temp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            try { temp.delete() } catch (_: Exception) { }
+            false
+        }
+    }
+
+    private fun commitTempFile(temp: File, dest: File): Boolean {
+        return if (temp.exists() && temp.length() > 0) {
+            if (dest.exists()) dest.delete()
+            val renamed = temp.renameTo(dest)
+            if (!renamed) {
+                temp.copyTo(dest, overwrite = true)
+                temp.delete()
+            }
+            true
+        } else {
+            temp.delete()
+            false
+        }
+    }
+
+    private fun parseRetryAfterMs(header: String?): Long {
+        val seconds = header?.trim()?.toLongOrNull() ?: return DEFAULT_RATE_LIMIT_COOLDOWN_MS
+        return (seconds * 1000L).coerceIn(2_000L, MAX_RATE_LIMIT_COOLDOWN_MS)
+    }
+
+    private fun downloadUrlToFile(url: String, temp: File): Int {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "HiddenIndiaAndroid/2.0 (https://hiddenindia.in; contact@hiddenindia.in)")
+            .header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                if (response.code == 429) {
+                    directCooldownUntilMs = System.currentTimeMillis() + parseRetryAfterMs(response.header("Retry-After"))
+                }
+                return response.code
+            }
+            val body = response.body ?: return -1
+            body.byteStream().use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            return response.code
+        }
+    }
+
     /**
      * Downloads an individual image to disk atomically via a temporary file.
+     * Checks OfflineImageCache first, then Coil's disk cache, then direct CDN,
+     * falling back to /api/image-proxy if Wikimedia rate-limits (HTTP 429).
      */
     suspend fun fetchAndCacheImage(context: Context, url: String): Boolean = withContext(Dispatchers.IO) {
         if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) return@withContext false
         val dest = getImageFile(context, url)
         if (dest.exists() && dest.length() > 0) return@withContext true
 
-        val temp = File(dest.parentFile, "${dest.name}.${System.currentTimeMillis()}.tmp")
+        // Fast path: reuse image already downloaded by Coil while browsing
+        if (copyFromCoilDiskCache(context, url, dest)) return@withContext true
+
+        val temp = File(dest.parentFile, "${dest.name}.${System.nanoTime()}.tmp")
         try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "HiddenIndiaAndroid/1.0 (https://hiddenindia.in; contact@hiddenindia.in)")
-                .header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
-                .build()
+            val host = try { java.net.URI(url).host.orEmpty() } catch (_: Exception) { "" }
+            val canProxy = host in ALLOWED_PROXY_HOSTS && BuildConfig.API_BASE_URL.isNotBlank()
+            val proxyUrl = if (canProxy) {
+                try {
+                    "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/image-proxy?url=${URLEncoder.encode(url, "UTF-8")}"
+                } catch (_: Exception) { null }
+            } else null
 
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext false
-                val body = response.body ?: return@withContext false
-                body.byteStream().use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
-                }
-            }
-
-            if (temp.exists() && temp.length() > 0) {
-                if (dest.exists()) dest.delete()
-                val renamed = temp.renameTo(dest)
-                if (!renamed) {
-                    temp.copyTo(dest, overwrite = true)
-                    temp.delete()
-                }
-                true
-            } else {
+            val tryProxyFirst = canProxy && proxyUrl != null && System.currentTimeMillis() < directCooldownUntilMs
+            if (tryProxyFirst) {
+                val proxyCode = downloadUrlToFile(proxyUrl!!, temp)
+                if (proxyCode in 200..299 && commitTempFile(temp, dest)) return@withContext true
                 temp.delete()
-                false
             }
+
+            val code = downloadUrlToFile(url, temp)
+            if (code in 200..299) {
+                return@withContext commitTempFile(temp, dest)
+            }
+            temp.delete()
+
+            // Fallback to proxy on HTTP 429 or transient 5xx
+            if (!tryProxyFirst && proxyUrl != null && (code == 429 || code in 500..504)) {
+                val proxyCode = downloadUrlToFile(proxyUrl, temp)
+                if (proxyCode in 200..299) {
+                    return@withContext commitTempFile(temp, dest)
+                }
+                temp.delete()
+            }
+            false
         } catch (_: Exception) {
             try { temp.delete() } catch (_: Exception) { }
             false
@@ -145,8 +246,8 @@ object OfflineImageCache {
     }
 
     /**
-     * Downloads all verified images for a destination, reporting progress. Only URLs from the
-     * image database are downloaded; records without a verified image have none.
+     * Downloads all verified images for a destination using a continuous Semaphore pool
+     * (no batch barriers or artificial pauses), reporting progress as each finishes.
      */
     suspend fun downloadImagesForDestination(
         context: Context,
@@ -154,20 +255,24 @@ object OfflineImageCache {
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Pair<Int, Int> = withContext(Dispatchers.IO) {
         val urls = getAllImageUrlsForDestination(context, destination)
+        if (urls.isEmpty()) return@withContext 0 to 0
 
-        var succeeded = 0
-        var failed = 0
-        var done = 0
+        val semaphore = Semaphore(CONCURRENCY)
+        val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
 
-        urls.chunked(CONCURRENCY).forEach { batch ->
-            val results = batch.map { url -> async { fetchAndCacheImage(context, url) } }.awaitAll()
-            results.forEach { if (it) succeeded++ else failed++ }
-            done += batch.size
-            onProgress?.invoke(done, urls.size)
-            if (done < urls.size) delay(BATCH_DELAY_MS)
+        coroutineScope {
+            urls.map { url ->
+                async {
+                    val ok = semaphore.withPermit { fetchAndCacheImage(context, url) }
+                    if (ok) succeeded.incrementAndGet() else failed.incrementAndGet()
+                    onProgress?.invoke(done.incrementAndGet(), urls.size)
+                }
+            }.awaitAll()
         }
 
-        succeeded to failed
+        succeeded.get() to failed.get()
     }
 
     /**
