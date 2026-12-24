@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
+import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.LightTertiary
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
@@ -79,7 +79,15 @@ fun FavoritesScreen(
     val favoriteDestinations = allDestinations.filter { favoriteIds.contains(it.id) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .horizontalTabSwipe(
+                canSwipeLeft = tab == FavoritesTab.DESTINATIONS,
+                canSwipeRight = tab == FavoritesTab.ITINERARIES,
+                onSwipeLeft = { tab = FavoritesTab.ITINERARIES },
+                onSwipeRight = { tab = FavoritesTab.DESTINATIONS }
+            ),
         contentPadding = PaddingValues(16.dp)
     ) {
         item {
@@ -166,40 +174,14 @@ fun FavoritesScreen(
                                 .height(176.dp)
                                 .clickable { onOpenDestination(dest.id) }
                         ) {
-                            val candidateUrl = dest.listImage
-                            val cardContext = androidx.compose.ui.platform.LocalContext.current
-                            var hasError by remember(candidateUrl) { mutableStateOf(false) }
-                            var retryNonce by remember(candidateUrl) { mutableStateOf(0) }
-                            if (candidateUrl.isNotBlank() && !hasError) {
-                                val req = remember(candidateUrl, retryNonce) {
-                                    coil.request.ImageRequest.Builder(cardContext)
-                                        .data(candidateUrl)
-                                        .crossfade(200)
-                                        .apply {
-                                            if (retryNonce > 0) {
-                                                setParameter("retry_nonce", retryNonce)
-                                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
-                                            }
-                                        }
-                                        .build()
-                                }
-                                AsyncImage(model = req, contentDescription = dest.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(176.dp), onError = { hasError = true })
-                            } else {
-                                ThemedImagePlaceholder(
-                                    query = dest.name,
-                                    category = dest.category,
-                                    modifier = Modifier.fillMaxWidth().height(176.dp),
-                                    isShimmering = false,
-                                    onRetry = if (candidateUrl.isNotBlank()) {
-                                        {
-                                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(candidateUrl)
-                                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
-                                            hasError = false
-                                            retryNonce++
-                                        }
-                                    } else null
-                                )
-                            }
+                            SmartNetworkImage(
+                                url = dest.listImage,
+                                fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
+                                query = dest.name,
+                                category = dest.category,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(176.dp)
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

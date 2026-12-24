@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.ui.components.SmartNetworkImage
 import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
 import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
+import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.ForestGreen
 import `in`.hiddenindia.app.ui.theme.HeritageGold
 import `in`.hiddenindia.app.ui.theme.TerracottaPrimary
@@ -130,6 +132,12 @@ fun DestinationDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = 80.dp)
+                .horizontalTabSwipe(
+                    canSwipeLeft = selectedTabIndex < tabs.lastIndex,
+                    canSwipeRight = selectedTabIndex > 0,
+                    onSwipeLeft = { selectedTabIndex = (selectedTabIndex + 1).coerceAtMost(tabs.lastIndex) },
+                    onSwipeRight = { selectedTabIndex = (selectedTabIndex - 1).coerceAtLeast(0) }
+                )
         ) {
             // Hero Image Header
             item {
@@ -143,78 +151,16 @@ fun DestinationDetailScreen(
                             ?.takeIf { it.isNotBlank() }
                             ?: destination.listImage
                     }
-                    var heroUseOrig by remember(destination.coverImage) { mutableStateOf(false) }
-                    var heroLoadFailed by remember(destination.coverImage) { mutableStateOf(false) }
-                    var heroRetryNonce by remember(destination.coverImage) { mutableStateOf(0) }
-                    val activeHeroUrl = if (heroUseOrig) destination.coverImage else heroThumbUrl
-
-                    val heroModel = remember(activeHeroUrl, isOfflineOnly, heroRetryNonce) {
-                        val builder = ImageRequest.Builder(context)
-                            .data(activeHeroUrl.takeIf { it.isNotEmpty() })
-                            .crossfade(120)
-                        if (heroRetryNonce > 0) {
-                            builder
-                                .setParameter("retry_nonce", heroRetryNonce)
-                                .memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
-                        }
-                        if (isOfflineOnly) {
-                            builder.networkCachePolicy(coil.request.CachePolicy.DISABLED)
-                        }
-                        builder.build()
-                    }
-                    // Render already-cached 500px listImage underneath for instant zero-flicker open
-                    if (destination.listImage.isNotBlank() && destination.listImage != activeHeroUrl) {
-                        AsyncImage(
-                            model = remember(destination.listImage, isOfflineOnly) {
-                                ImageRequest.Builder(context)
-                                    .data(destination.listImage)
-                                    .crossfade(false)
-                                    .apply {
-                                        if (isOfflineOnly) networkCachePolicy(coil.request.CachePolicy.DISABLED)
-                                    }
-                                    .build()
-                            },
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    if (activeHeroUrl.isNotBlank() && !heroLoadFailed) {
-                        AsyncImage(
-                            model = heroModel,
-                            contentDescription = destination.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            onError = {
-                                if (!heroUseOrig &&
-                                    `in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(activeHeroUrl) &&
-                                    destination.coverImage.isNotBlank() &&
-                                    destination.coverImage != activeHeroUrl
-                                ) {
-                                    heroUseOrig = true
-                                } else {
-                                    heroLoadFailed = true
-                                }
-                            }
-                        )
-                    } else {
-                        ThemedImagePlaceholder(
-                            query = destination.name,
-                            category = destination.category,
-                            modifier = Modifier.fillMaxSize(),
-                            isShimmering = false,
-                            onRetry = if (destination.coverImage.isNotBlank() || heroThumbUrl.isNotBlank()) {
-                                {
-                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(heroThumbUrl)
-                                    `in`.hiddenindia.app.data.ImageRepository.clearFailure(destination.coverImage)
-                                    `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
-                                    heroUseOrig = false
-                                    heroLoadFailed = false
-                                    heroRetryNonce++
-                                }
-                            } else null
-                        )
-                    }
+                    SmartNetworkImage(
+                        url = heroThumbUrl,
+                        fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                        previewUrl = destination.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                        query = destination.name,
+                        category = destination.category,
+                        contentScale = ContentScale.Crop,
+                        offlineOnly = isOfflineOnly,
+                        modifier = Modifier.fillMaxSize()
+                    )
 
                     // Dark overlay gradients
                     Box(

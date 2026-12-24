@@ -149,7 +149,6 @@ class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
 
         fun resetProxyCooldown() {
             proxyDisabledUntilMs = 0L
-            directCooldownUntilMs = 0L
         }
     }
 

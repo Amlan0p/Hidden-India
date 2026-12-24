@@ -55,6 +55,7 @@ import `in`.hiddenindia.app.ui.components.AppBottomNavigation
 import `in`.hiddenindia.app.ui.components.FloatingAiButtons
 import `in`.hiddenindia.app.ui.components.HiddenIndiaTopBar
 import `in`.hiddenindia.app.ui.components.Screen
+import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.screens.AskPlaceScreen
 import `in`.hiddenindia.app.ui.screens.DestinationDetailScreen
 import `in`.hiddenindia.app.ui.screens.DiscoverScreen
@@ -371,7 +372,36 @@ fun AppNavigationHost(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize()
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val mainTabRoutes = remember {
+            listOf(
+                Screen.Discover.route,
+                Screen.TripPlanner.route,
+                Screen.AskAi.route,
+                Screen.MapExplorer.route,
+                Screen.Vault.route,
+                Screen.Favorites.route
+            )
+        }
+        val currentBase = currentRoute.substringBefore("?").substringBefore("/")
+        val currentTabIndex = mainTabRoutes.indexOf(currentBase)
+        val mainSwipeEnabled = currentTabIndex >= 0 && currentBase != Screen.MapExplorer.route
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .horizontalTabSwipe(
+                    enabled = mainSwipeEnabled,
+                    canSwipeLeft = mainSwipeEnabled && currentTabIndex < mainTabRoutes.lastIndex,
+                    canSwipeRight = mainSwipeEnabled && currentTabIndex > 0,
+                    onSwipeLeft = {
+                        mainTabRoutes.getOrNull(currentTabIndex + 1)?.let { navigateToTab(it) }
+                    },
+                    onSwipeRight = {
+                        mainTabRoutes.getOrNull(currentTabIndex - 1)?.let { navigateToTab(it) }
+                    }
+                )
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Discover.route

@@ -62,24 +62,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
 import `in`.hiddenindia.app.data.ItineraryActivity
 import `in`.hiddenindia.app.ui.components.MapMarker
 import `in`.hiddenindia.app.ui.components.MapViewer
+import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.ForestGreen
 import `in`.hiddenindia.app.ui.theme.HeritageGold
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
 import `in`.hiddenindia.app.ui.theme.TerracottaPrimary
 import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -320,8 +323,185 @@ fun ItineraryResultScreen(
 
         val actualDays = plan.dayPlans.size
         val requestedDays = plan.requestedDays
+        val selectedDayIndex = plan.dayPlans.indexOfFirst { it.dayNumber == selectedDay }.let { if (it >= 0) it else 0 }
 
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+                .horizontalTabSwipe(
+                    enabled = plan.dayPlans.size > 1,
+                    canSwipeLeft = selectedDayIndex < plan.dayPlans.lastIndex,
+                    canSwipeRight = selectedDayIndex > 0,
+                    onSwipeLeft = {
+                        plan.dayPlans.getOrNull(selectedDayIndex + 1)?.let { selectedDay = it.dayNumber }
+                    },
+                    onSwipeRight = {
+                        plan.dayPlans.getOrNull(selectedDayIndex - 1)?.let { selectedDay = it.dayNumber }
+                    }
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Destination Hero Cover with key location details
+            if (destinationData != null) {
+                item {
+                    val heroThumbUrl = remember(destinationData.coverImage, destinationData.listImage) {
+                        `in`.hiddenindia.app.data.ImageRepository.heroUrlFor(destinationData.coverImage)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: destinationData.listImage
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .height(210.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onViewDestination(plan.destinationId) }
+                    ) {
+                        SmartNetworkImage(
+                            url = heroThumbUrl,
+                            fallbackUrl = destinationData.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                            previewUrl = destinationData.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                            query = destinationData.name,
+                            category = destinationData.category,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.25f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.85f)
+                                        )
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (destinationData.state.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.Black.copy(alpha = 0.55f)
+                                ) {
+                                    Text(
+                                        text = destinationData.state.uppercase(),
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (destinationData.category.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = TerracottaPrimary.copy(alpha = 0.92f)
+                                ) {
+                                    Text(
+                                        text = destinationData.category.uppercase(),
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            Text(
+                                text = destinationData.name,
+                                fontFamily = PlayfairDisplay,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 26.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (destinationData.tagline.isNotBlank()) {
+                                Text(
+                                    text = destinationData.tagline,
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                val bestTime = destinationData.bestTimeToVisit.substringBefore("(").trim()
+                                if (bestTime.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = HeritageGold,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = bestTime,
+                                            fontFamily = JetBrainsMono,
+                                            fontSize = 10.sp,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (destinationData.estimatedBudgetPerDay.isNotBlank()) {
+                                    Text(
+                                        text = destinationData.estimatedBudgetPerDay,
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = HeritageGold,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (destinationData.places.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Place,
+                                            contentDescription = null,
+                                            tint = TerracottaPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text(
+                                            text = "${destinationData.places.size} Spots",
+                                            fontFamily = JetBrainsMono,
+                                            fontSize = 10.sp,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Notice if requested days exceeds available content
             if (requestedDays > actualDays) {
                 item {
@@ -456,106 +636,18 @@ fun ItineraryResultScreen(
                         ) {
                             Column {
                                 if (imagePair != null) {
-                                    var useFallback by remember(imagePair) { mutableStateOf(false) }
-                                    var loadFailed by remember(imagePair) { mutableStateOf(false) }
-                                    var isLoading by remember(imagePair) { mutableStateOf(true) }
-                                    var autoRetryCount by remember(imagePair) { mutableStateOf(0) }
-                                    var isPendingAutoRetry by remember(imagePair) { mutableStateOf(false) }
-                                    var retryNonce by remember(imagePair) { mutableStateOf(0) }
-                                    val activeUrl = if (useFallback) imagePair.second else imagePair.first
-
-                                    androidx.compose.runtime.LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
-                                        if (isPendingAutoRetry) {
-                                            kotlinx.coroutines.delay(if (autoRetryCount == 1) 1500L else 3000L)
-                                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
-                                            imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
-                                            // Keep active rate-limit cooldown intact on auto-retry; only manual Retry resets it
-                                            isPendingAutoRetry = false
-                                            loadFailed = false
-                                            isLoading = true
-                                            retryNonce++
-                                        }
-                                    }
-
-                                    Box(
+                                    SmartNetworkImage(
+                                        url = imagePair.first,
+                                        fallbackUrl = imagePair.second,
+                                        query = act.placeName,
+                                        category = act.activity.ifBlank { null },
+                                        contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(136.dp)
                                             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    ) {
-                                        if (!loadFailed && !activeUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = remember(activeUrl, retryNonce) {
-                                                    ImageRequest.Builder(context)
-                                                        .data(activeUrl)
-                                                        .crossfade(120)
-                                                        .apply {
-                                                            if (retryNonce > 0) {
-                                                                setParameter("retry_nonce", retryNonce)
-                                                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
-                                                            }
-                                                        }
-                                                        .build()
-                                                },
-                                                contentDescription = act.placeName,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                                onLoading = { isLoading = true },
-                                                onSuccess = {
-                                                    isLoading = false
-                                                    isPendingAutoRetry = false
-                                                },
-                                                onError = {
-                                                    isLoading = false
-                                                    if (autoRetryCount < 2 && !`in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(activeUrl)) {
-                                                        autoRetryCount++
-                                                        isPendingAutoRetry = true
-                                                        loadFailed = true
-                                                    } else if (!useFallback &&
-                                                        !imagePair.second.isNullOrBlank() &&
-                                                        `in`.hiddenindia.app.data.ImageRepository.isPermanentlyBroken(imagePair.first)
-                                                    ) {
-                                                        useFallback = true
-                                                        isLoading = true
-                                                    } else {
-                                                        loadFailed = true
-                                                    }
-                                                }
-                                            )
-                                            if (isLoading) {
-                                                `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
-                                                    query = act.placeName,
-                                                    category = act.activity.ifBlank { null },
-                                                    isShimmering = false,
-                                                    isLoading = true,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
-                                        } else {
-                                            val stillTrying = isPendingAutoRetry
-                                            `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder(
-                                                query = act.placeName,
-                                                category = act.activity.ifBlank { null },
-                                                isShimmering = false,
-                                                isLoading = stillTrying,
-                                                onRetry = if (!stillTrying) {
-                                                    {
-                                                        `in`.hiddenindia.app.data.ImageRepository.clearFailure(imagePair.first)
-                                                        imagePair.second?.let { `in`.hiddenindia.app.data.ImageRepository.clearFailure(it) }
-                                                        `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
-                                                        autoRetryCount = 0
-                                                        isPendingAutoRetry = false
-                                                        useFallback = false
-                                                        loadFailed = false
-                                                        isLoading = true
-                                                        retryNonce++
-                                                    }
-                                                } else null,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

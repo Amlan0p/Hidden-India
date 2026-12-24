@@ -87,38 +87,19 @@ fun DestinationCard(
                 .height(208.dp)
                 .clickable(onClick = onCardClick)
         ) {
-            val context = LocalContext.current
             val candidateUrl = destination.listImage
-            val imageModel = remember(candidateUrl) {
-                ImageRequest.Builder(context)
-                    .data(candidateUrl)
-                    .crossfade(120)
-                    .build()
-            }
-            var hasLoadError by remember(candidateUrl) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                if (candidateUrl.isNotBlank() && !hasLoadError) {
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = destination.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(208.dp),
-                        onError = { hasLoadError = true }
-                    )
-                } else {
-                    // Cover missing or broken: look for a verified photo of this destination by record ID
-                    WikiVerifiedImage(
-                        query = destination.name,
-                        category = "Destination",
-                        area = destination.state,
-                        recordId = destination.id,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                SmartNetworkImage(
+                    url = candidateUrl,
+                    fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != candidateUrl },
+                    query = destination.name,
+                    category = destination.category.ifBlank { "Destination" },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Box(
                 modifier = Modifier

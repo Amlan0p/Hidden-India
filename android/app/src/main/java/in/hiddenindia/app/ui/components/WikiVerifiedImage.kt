@@ -124,10 +124,16 @@ fun WikiVerifiedImage(
 
     var hasLoadError by remember(imageResult, retryTrigger) { mutableStateOf(false) }
 
-    // Give transient failures (e.g. Wikimedia 429 / brief network dip) time to recover automatically
+    // Generous auto-retry grace window (2.0s, 3.5s, 5.0s) so cold/rate-limited images recover
+    // smoothly with the loading spinner instead of prematurely flashing Retry.
     LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
         if (isPendingAutoRetry) {
-            delay(if (autoRetryCount == 1) 1500L else 3000L)
+            val waitMs = when (autoRetryCount) {
+                1 -> 2000L
+                2 -> 3500L
+                else -> 5000L
+            }
+            delay(waitMs)
             imageResult?.let { ImageRepository.clearFailure(it) }
             // Keep active rate-limit cooldown intact on auto-retry; only manual Retry resets it
             isPendingAutoRetry = false
@@ -169,7 +175,7 @@ fun WikiVerifiedImage(
                 },
                 onError = {
                     isLoadingImage = false
-                    if (!offlineOnly && autoRetryCount < 2 && !ImageRepository.isPermanentlyBroken(currentImage)) {
+                    if (!offlineOnly && autoRetryCount < 3 && !ImageRepository.isPermanentlyBroken(currentImage)) {
                         autoRetryCount++
                         isPendingAutoRetry = true
                         hasLoadError = true
@@ -209,6 +215,151 @@ fun WikiVerifiedImage(
                         tryFullResFallback = false
                         hasLoadError = false
                         retryTrigger++
+                    }
+                } else null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+/**
+ * Reusable resilient image loader for Discover, Home, Favorites, Welcome, and Hero cards.
+ * Shows a loading spinner while fetching and automatically retries up to 3 times with
+ * increasing delays (2.0s, 3.5s, 5.0s) before revealing the manual Retry button.
+ */
+@Composable
+fun SmartNetworkImage(
+    url: String?,
+    query: String,
+    category: String?,
+    modifier: Modifier = Modifier,
+    fallbackUrl: String? = null,
+    previewUrl: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
+    offlineOnly: Boolean = false,
+    allowRetry: Boolean = true
+) {
+    val context = LocalContext.current
+    var useFallback by remember(url, fallbackUrl) { mutableStateOf(false) }
+    var isLoading by remember(url, fallbackUrl) { mutableStateOf(!url.isNullOrBlank()) }
+    var loadFailed by remember(url, fallbackUrl) { mutableStateOf(false) }
+    var autoRetryCount by remember(url, fallbackUrl) { mutableIntStateOf(0) }
+    var isPendingAutoRetry by remember(url, fallbackUrl) { mutableStateOf(false) }
+    var retryNonce by remember(url, fallbackUrl) { mutableIntStateOf(0) }
+    var previewLoaded by remember(previewUrl) { mutableStateOf(false) }
+
+    val activeUrl = if (useFallback && !fallbackUrl.isNullOrBlank()) fallbackUrl else url
+    val hasPreview = !previewUrl.isNullOrBlank() && previewUrl != activeUrl
+
+    LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
+        if (isPendingAutoRetry) {
+            val waitMs = when (autoRetryCount) {
+                1 -> 2000L
+                2 -> 3500L
+                else -> 5000L
+            }
+            delay(waitMs)
+            activeUrl?.let { ImageRepository.clearFailure(it) }
+            // Do NOT reset global cooldown on auto-retry so 429 proxy offload stays active
+            isPendingAutoRetry = false
+            loadFailed = false
+            isLoading = true
+            retryNonce++
+        }
+    }
+
+    Box(modifier = modifier) {
+        if (hasPreview) {
+            val previewRequest = remember(previewUrl, offlineOnly) {
+                ImageRequest.Builder(context)
+                    .data(previewUrl)
+                    .crossfade(false)
+                    .apply {
+                        if (offlineOnly) networkCachePolicy(CachePolicy.DISABLED)
+                    }
+                    .build()
+            }
+            AsyncImage(
+                model = previewRequest,
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { previewLoaded = true }
+            )
+        }
+        if (!activeUrl.isNullOrBlank() && !loadFailed) {
+            val request = remember(activeUrl, offlineOnly, retryNonce) {
+                ImageRequest.Builder(context)
+                    .data(activeUrl)
+                    .crossfade(120)
+                    .apply {
+                        if (retryNonce > 0) {
+                            setParameter("retry_nonce", retryNonce)
+                            memoryCachePolicy(CachePolicy.WRITE_ONLY)
+                        }
+                        if (offlineOnly) {
+                            networkCachePolicy(CachePolicy.DISABLED)
+                        }
+                    }
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = query,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { isLoading = true },
+                onSuccess = {
+                    isLoading = false
+                    isPendingAutoRetry = false
+                },
+                onError = {
+                    isLoading = false
+                    if (!offlineOnly && autoRetryCount < 3 && !ImageRepository.isPermanentlyBroken(activeUrl)) {
+                        autoRetryCount++
+                        isPendingAutoRetry = true
+                        loadFailed = true
+                    } else if (!useFallback &&
+                        !fallbackUrl.isNullOrBlank() &&
+                        fallbackUrl != url &&
+                        url != null &&
+                        ImageRepository.isPermanentlyBroken(url)
+                    ) {
+                        useFallback = true
+                        isLoading = true
+                    } else {
+                        loadFailed = true
+                    }
+                }
+            )
+            if (isLoading && !previewLoaded) {
+                ThemedImagePlaceholder(
+                    query = query,
+                    category = category,
+                    isShimmering = false,
+                    isLoading = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else if (!previewLoaded) {
+            val stillTrying = isPendingAutoRetry
+            ThemedImagePlaceholder(
+                query = query,
+                category = category,
+                isShimmering = false,
+                isLoading = stillTrying,
+                onRetry = if (!stillTrying && allowRetry && (!url.isNullOrBlank() || !fallbackUrl.isNullOrBlank())) {
+                    {
+                        url?.let { ImageRepository.clearFailure(it) }
+                        fallbackUrl?.let { ImageRepository.clearFailure(it) }
+                        SmartImageFetchInterceptor.resetProxyCooldown()
+                        autoRetryCount = 0
+                        isPendingAutoRetry = false
+                        useFallback = false
+                        loadFailed = false
+                        isLoading = true
+                        retryNonce++
                     }
                 } else null,
                 modifier = Modifier.fillMaxSize()

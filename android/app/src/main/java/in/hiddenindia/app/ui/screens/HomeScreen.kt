@@ -458,46 +458,13 @@ private fun HomeFeedCard(
                 .height(288.dp)
                 .clickable(onClick = onCardClick)
         ) {
-            val candidateUrl = destination.listImage
-            val cardContext = androidx.compose.ui.platform.LocalContext.current
-            var hasLoadError by remember(candidateUrl) { mutableStateOf(false) }
-            var retryNonce by remember(candidateUrl) { mutableStateOf(0) }
-            if (candidateUrl.isNotBlank() && !hasLoadError) {
-                val req = remember(candidateUrl, retryNonce) {
-                    coil.request.ImageRequest.Builder(cardContext)
-                        .data(candidateUrl)
-                        .crossfade(200)
-                        .apply {
-                            if (retryNonce > 0) {
-                                setParameter("retry_nonce", retryNonce)
-                                memoryCachePolicy(coil.request.CachePolicy.WRITE_ONLY)
-                            }
-                        }
-                        .build()
-                }
-                AsyncImage(
-                    model = req,
-                    contentDescription = destination.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(288.dp),
-                    onError = { hasLoadError = true }
-                )
-            } else {
-                ThemedImagePlaceholder(
-                    query = destination.name,
-                    category = destination.category,
-                    modifier = Modifier.fillMaxWidth().height(288.dp),
-                    isShimmering = false,
-                    onRetry = if (candidateUrl.isNotBlank()) {
-                        {
-                            `in`.hiddenindia.app.data.ImageRepository.clearFailure(candidateUrl)
-                            `in`.hiddenindia.app.SmartImageFetchInterceptor.resetProxyCooldown()
-                            hasLoadError = false
-                            retryNonce++
-                        }
-                    } else null
-                )
-            }
+            `in`.hiddenindia.app.ui.components.SmartNetworkImage(
+                url = destination.listImage,
+                fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != destination.listImage },
+                query = destination.name,
+                category = destination.category,
+                modifier = Modifier.fillMaxWidth().height(288.dp)
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
