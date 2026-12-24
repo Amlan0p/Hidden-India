@@ -3,6 +3,7 @@ package `in`.hiddenindia.app.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,16 +29,20 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocalPolice
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
@@ -46,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.network.ApiResult
+import `in`.hiddenindia.app.network.NearestEmergencyResponse
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
 import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
@@ -83,6 +91,8 @@ import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.ForestGreen
 import `in`.hiddenindia.app.ui.theme.HeritageGold
+import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
 import `in`.hiddenindia.app.ui.theme.TerracottaPrimary
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
@@ -122,7 +132,28 @@ fun DestinationDetailScreen(
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var mapFocusTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var emergencyFacilities by remember(destination.id) { mutableStateOf<NearestEmergencyResponse?>(null) }
+    var isEmergencyLoading by remember(destination.id) { mutableStateOf(false) }
+    var emergencyLookupFailed by remember(destination.id) { mutableStateOf(false) }
+    var emergencyRetryNonce by remember(destination.id) { mutableIntStateOf(0) }
     val tabs = listOf("Lore & Heritage", "Key Places", "Hotels", "Local Food", "Experiences", "Emergency")
+
+    androidx.compose.runtime.LaunchedEffect(destination.id, selectedTabIndex, isOfflineOnly, emergencyRetryNonce) {
+        if (selectedTabIndex == 5 && !isOfflineOnly && (emergencyFacilities == null || emergencyRetryNonce > 0)) {
+            isEmergencyLoading = true
+            emergencyLookupFailed = false
+            when (val result = viewModel.getNearestEmergencyFacilities(destination.coordinates.lat, destination.coordinates.lng)) {
+                is ApiResult.Success -> {
+                    emergencyFacilities = result.data
+                    emergencyLookupFailed = false
+                }
+                is ApiResult.Failure -> {
+                    emergencyLookupFailed = true
+                }
+            }
+            isEmergencyLoading = false
+        }
+    }
 
     Box(
         modifier = modifier
@@ -991,66 +1022,169 @@ fun DestinationDetailScreen(
                     }
                 }
                 5 -> { // Emergency
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFFD32F2F))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Local Emergency Helplines", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        fun dial(number: String) {
+                            if (number.isBlank()) return
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
+                            } catch (_: Exception) {
+                                android.widget.Toast.makeText(context, "Phone dialer unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
 
-                                    // Hospital
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("Ambulance / medical emergency", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text(destination.emergencyInfo.hospitalNumber, color = TerracottaPrimary, fontSize = 12.sp)
-                                        }
-                                        IconButton(onClick = {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${destination.emergencyInfo.hospitalNumber}"))
-                                            context.startActivity(intent)
-                                        }) {
-                                            Icon(Icons.Default.Call, contentDescription = "Call", tint = ForestGreen)
-                                        }
-                                    }
+                        fun openDirections(lat: Double?, lng: Double?, name: String, address: String) {
+                            try {
+                                val uri = if (lat != null && lng != null) {
+                                    Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(name)})")
+                                } else {
+                                    Uri.parse("geo:0,0?q=${Uri.encode("$name, $address")}")
+                                }
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            } catch (_: Exception) {
+                                android.widget.Toast.makeText(context, "Directions map app unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
 
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    // Police
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("Police / all emergencies", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text(destination.emergencyInfo.policeNumber, color = TerracottaPrimary, fontSize = 12.sp)
-                                        }
-                                        IconButton(onClick = {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${destination.emergencyInfo.policeNumber}"))
-                                            context.startActivity(intent)
-                                        }) {
-                                            Icon(Icons.Default.Call, contentDescription = "Call", tint = ForestGreen)
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
+                        // Section Header + Refresh
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
                                     Text(
-                                        "National tourist helpline: ${destination.emergencyInfo.touristHelpline}. To find the hospital and police station nearest to you, open the SOS screen.",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        "RESPONDERS FOR ${destination.name.uppercase()}",
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.5.sp,
+                                        color = Color(0xFFDC2626)
+                                    )
+                                    Text(
+                                        if (isOfflineOnly) "Offline mode — national hotlines available"
+                                        else "Nearest verified hospital & police station",
+                                        fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                            }
+                            if (!isOfflineOnly) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable(enabled = !isEmergencyLoading) { emergencyRetryNonce++ },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isEmergencyLoading) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = TerracottaPrimary)
+                                    } else {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Refresh emergency contacts", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        val hospital = emergencyFacilities?.hospital
+                        val police = emergencyFacilities?.police
+
+                        val hospName = when {
+                            hospital != null -> "${hospital.name} (~${hospital.distanceKm} km away)"
+                            isEmergencyLoading -> "Looking up the nearest hospital…"
+                            isOfflineOnly -> "Offline — dial 108 for ambulance dispatch"
+                            emergencyLookupFailed -> "Couldn't load nearby hospitals — dial 108"
+                            emergencyFacilities != null -> "No named hospital found nearby — dial 108"
+                            else -> "Nearest hospital (${destination.name})"
+                        }
+                        val hospAddr = when {
+                            hospital != null -> hospital.address?.ifBlank { null } ?: "Address not available for this facility"
+                            isEmergencyLoading -> "Fetching live address & phone number…"
+                            emergencyLookupFailed -> "Check your connection or tap refresh to retry"
+                            else -> "Ambulance dispatch is free and works nationwide"
+                        }
+                        val hospPhone = hospital?.phone?.ifBlank { null } ?: destination.emergencyInfo.hospitalNumber.ifBlank { "108" }
+
+                        val polName = when {
+                            police != null -> "${police.name} (~${police.distanceKm} km away)"
+                            isEmergencyLoading -> "Looking up the nearest police station…"
+                            isOfflineOnly -> "Offline — dial 112 for police dispatch"
+                            emergencyLookupFailed -> "Couldn't load nearby police stations — dial 112"
+                            emergencyFacilities != null -> "No named police station found nearby — dial 112"
+                            else -> "Nearest police station (${destination.name})"
+                        }
+                        val polAddr = when {
+                            police != null -> police.address?.ifBlank { null } ?: "Address not available for this facility"
+                            isEmergencyLoading -> "Fetching live address & phone number…"
+                            emergencyLookupFailed -> "Check your connection or tap refresh to retry"
+                            else -> "National emergency number works nationwide"
+                        }
+                        val polPhone = police?.phone?.ifBlank { null } ?: destination.emergencyInfo.policeNumber.ifBlank { "112" }
+
+                        DetailEmergencyCard(
+                            icon = Icons.Default.LocalHospital,
+                            accent = Color(0xFFDC2626),
+                            label = "HOSPITAL / EMERGENCY HEALTHCARE",
+                            name = hospName,
+                            address = hospAddr,
+                            contactNumber = hospPhone,
+                            onCall = { dial(hospPhone) },
+                            onDirections = if (hospital != null) {
+                                { openDirections(hospital.lat, hospital.lng, hospital.name, hospital.address ?: "") }
+                            } else null
+                        )
+
+                        DetailEmergencyCard(
+                            icon = Icons.Default.LocalPolice,
+                            accent = MaterialTheme.colorScheme.tertiary,
+                            label = "POLICE STATION / CONTROL ROOM",
+                            name = polName,
+                            address = polAddr,
+                            contactNumber = polPhone,
+                            onCall = { dial(polPhone) },
+                            onDirections = if (police != null) {
+                                { openDirections(police.lat, police.lng, police.name, police.address ?: "") }
+                            } else null
+                        )
+
+                        if (emergencyLookupFailed && !isOfflineOnly && !isEmergencyLoading) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF59E0B).copy(alpha = 0.12f))
+                                    .clickable { emergencyRetryNonce++ }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(15.dp))
+                                Text(
+                                    "  Tap to retry loading nearby hospital & police details",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFB45309)
+                                )
+                            }
+                        }
+
+                        // National Hotline Tiles (same style as SOS page)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DetailHotlineTile("National SOS", "112", "All Emergency", Modifier.weight(1f)) { dial("112") }
+                            DetailHotlineTile("Ambulance", destination.emergencyInfo.ambulanceNumber.ifBlank { "108" }, "24x7 Medical", Modifier.weight(1f)) {
+                                dial(destination.emergencyInfo.ambulanceNumber.ifBlank { "108" })
+                            }
+                            DetailHotlineTile("Tourist Help", destination.emergencyInfo.touristHelpline.ifBlank { "1363" }, "India Tourism", Modifier.weight(1f)) {
+                                dial(destination.emergencyInfo.touristHelpline.ifBlank { "1363" })
                             }
                         }
                     }
@@ -1099,3 +1233,135 @@ fun DestinationDetailScreen(
         }
     }
 }
+
+@Composable
+private fun DetailEmergencyCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    label: String,
+    name: String,
+    address: String,
+    contactNumber: String,
+    onCall: () -> Unit,
+    onDirections: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                Text(
+                    "  $label",
+                    fontFamily = JetBrainsMono,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    color = accent
+                )
+            }
+            Text(
+                name,
+                fontFamily = PlayfairDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            Text(
+                address,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            if (contactNumber.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 5.dp)
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
+                    Text(
+                        "  $contactNumber",
+                        fontFamily = JetBrainsMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onDirections != null) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                        .clickable(onClick = onDirections),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Directions, contentDescription = "Directions", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.15f))
+                    .clickable(onClick = onCall),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Call, contentDescription = "Call", tint = accent, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailHotlineTile(
+    label: String,
+    number: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onCall: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onCall)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            label,
+            fontFamily = JetBrainsMono,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Text(
+            number,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        Text(
+            subtitle,
+            fontSize = 9.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+    }
+}
+
