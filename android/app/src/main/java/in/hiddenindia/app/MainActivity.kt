@@ -10,6 +10,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -384,7 +389,15 @@ fun AppNavigationHost(
         }
         val currentBase = currentRoute.substringBefore("?").substringBefore("/")
         val currentTabIndex = mainTabRoutes.indexOf(currentBase)
-        val mainSwipeEnabled = currentTabIndex >= 0 && currentBase != Screen.MapExplorer.route
+        val mainSwipeEnabled = currentTabIndex >= 0
+
+        fun routeBase(route: String?): String = route?.substringBefore("?")?.substringBefore("/") ?: ""
+
+        fun isForwardNavigation(fromRoute: String?, toRoute: String?): Boolean {
+            val fromIdx = mainTabRoutes.indexOf(routeBase(fromRoute))
+            val toIdx = mainTabRoutes.indexOf(routeBase(toRoute))
+            return if (fromIdx >= 0 && toIdx >= 0) toIdx >= fromIdx else true
+        }
 
         Box(
             modifier = Modifier
@@ -404,7 +417,35 @@ fun AppNavigationHost(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = Screen.Discover.route
+                startDestination = Screen.Discover.route,
+                enterTransition = {
+                    val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth ->
+                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
+                            if (forward) offset else -offset
+                        }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                },
+                popEnterTransition = {
+                    val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
+                    val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
+                    val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth ->
+                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
+                            if (forward) offset else -offset
+                        }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                }
             ) {
             // Screen.Discover.route == "home" now (see BottomNavBar.kt) — this is the
             // bottom-nav "Discover" tab's actual target, matching web Navbar's `to: '/'`

@@ -77,6 +77,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
 import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
@@ -430,9 +431,15 @@ fun DestinationDetailScreen(
             }
 
             // Tab Content
-            when (selectedTabIndex) {
+            item(key = "detail_tab_content") {
+                SwipeTabAnimatedContent(
+                    targetIndex = selectedTabIndex,
+                    label = "detail_tab_transition"
+                ) { tabIdx ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        when (tabIdx) {
                 0 -> { // Lore & Heritage
-                    item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             if (!destination.loreTitle.isNullOrEmpty()) {
                                 Card(
@@ -487,7 +494,7 @@ fun DestinationDetailScreen(
                     }
                 }
                 1 -> { // Key Places
-                    item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         val resolvedSnap = `in`.hiddenindia.app.ui.components.rememberResolvedImages(destination, isOfflineOnly).toMap()
                         val placeMarkers = remember(destination, resolvedSnap) {
                             val list = mutableListOf<`in`.hiddenindia.app.ui.components.MapMarker>()
@@ -575,7 +582,7 @@ fun DestinationDetailScreen(
                             )
                         }
                     }
-                    items(destination.places) { place ->
+                    destination.places.forEach { place ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -718,7 +725,7 @@ fun DestinationDetailScreen(
                     }
                 }
                 2 -> { // Hotels
-                    items(destination.hotels) { hotel ->
+                    destination.hotels.forEach { hotel ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -817,7 +824,7 @@ fun DestinationDetailScreen(
                     }
                 }
                 3 -> { // Local Food
-                    items(destination.localFoods) { food ->
+                    destination.localFoods.forEach { food ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -884,7 +891,7 @@ fun DestinationDetailScreen(
                     }
                 }
                 4 -> { // Experiences & Guidelines
-                    items(destination.localExperiences) { exp ->
+                    destination.localExperiences.forEach { exp ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -965,7 +972,7 @@ fun DestinationDetailScreen(
                             }
                         }
                     }
-                    item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Cultural Etiquette", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(8.dp))
@@ -986,7 +993,7 @@ fun DestinationDetailScreen(
                     }
                 }
                 5 -> { // Emergency
-                    item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
@@ -1047,6 +1054,9 @@ fun DestinationDetailScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
                         }
                     }
                 }

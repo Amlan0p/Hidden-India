@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.LightTertiary
@@ -147,131 +148,140 @@ fun FavoritesScreen(
             }
         }
 
-        if (tab == FavoritesTab.DESTINATIONS) {
-            if (favoriteDestinations.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Filled.BookmarkBorder,
-                        title = "No favorite destinations saved yet",
-                        subtitle = "Tap the heart icon on any hidden gem card to save it for your upcoming adventures.",
-                        ctaLabel = "DISCOVER GEMS",
-                        onCta = onOpenDiscover
-                    )
-                }
-            } else {
-                items(favoriteDestinations, key = { it.id }) { dest ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 14.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(176.dp)
-                                .clickable { onOpenDestination(dest.id) }
-                        ) {
-                            SmartNetworkImage(
-                                url = dest.listImage,
-                                fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
-                                query = dest.name,
-                                category = dest.category,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(176.dp)
+        item(key = "favorites_tab_content") {
+            SwipeTabAnimatedContent(
+                targetIndex = if (tab == FavoritesTab.DESTINATIONS) 0 else 1,
+                label = "favorites_tab_transition"
+            ) { tabIdx ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (tabIdx == 0) {
+                        if (favoriteDestinations.isEmpty()) {
+                            EmptyState(
+                                icon = Icons.Filled.BookmarkBorder,
+                                title = "No favorite destinations saved yet",
+                                subtitle = "Tap the heart icon on any hidden gem card to save it for your upcoming adventures.",
+                                ctaLabel = "DISCOVER GEMS",
+                                onCta = onOpenDiscover
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(176.dp)
-                                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.4f))
-                                    .clickable { authViewModel.toggleFavorite(dest.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Favorite, contentDescription = "Remove from favorites", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
-                            }
-                            Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                                Text(dest.name, fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Color.White)
-                                Text(dest.state, fontFamily = JetBrainsMono, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(dest.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("${dest.places.size} Spots", fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-                                Row(modifier = Modifier.clickable { onOpenDestination(dest.id) }, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Explore", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                    Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp).padding(start = 4.dp))
+                        } else {
+                            favoriteDestinations.forEach { dest ->
+                                androidx.compose.runtime.key(dest.id) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 14.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(176.dp)
+                                                .clickable { onOpenDestination(dest.id) }
+                                        ) {
+                                            SmartNetworkImage(
+                                                url = dest.listImage,
+                                                fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
+                                                query = dest.name,
+                                                category = dest.category,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxWidth().height(176.dp)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(176.dp)
+                                                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(10.dp)
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.4f))
+                                                    .clickable { authViewModel.toggleFavorite(dest.id) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Filled.Favorite, contentDescription = "Remove from favorites", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                            }
+                                            Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                                                Text(dest.name, fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Color.White)
+                                                Text(dest.state, fontFamily = JetBrainsMono, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                        Column(modifier = Modifier.padding(16.dp)) {
+                                            Text(dest.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("${dest.places.size} Spots", fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                                                Row(modifier = Modifier.clickable { onOpenDestination(dest.id) }, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("Explore", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                    Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp).padding(start = 4.dp))
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-            }
-        } else {
-            if (savedItineraries.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Filled.EventNote,
-                        title = "No itineraries created yet",
-                        subtitle = "Use our AI Trip Planner to craft a personalized route and save it here.",
-                        ctaLabel = "PLAN A TRIP",
-                        onCta = onOpenPlanner
-                    )
-                }
-            } else {
-                items(savedItineraries, key = { it.id }) { it2 ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                            .padding(18.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${it2.days} Days • ${it2.budgetStyle} Budget", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.5.sp, color = LightTertiary)
-                            Text("Curated ${it2.destinationName} Journey", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 1.dp))
-                            Text(it2.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                        }
-                        Row(modifier = Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "VIEW", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .clickable { onOpenItinerary(it2.id) }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    } else {
+                        if (savedItineraries.isEmpty()) {
+                            EmptyState(
+                                icon = Icons.Filled.EventNote,
+                                title = "No itineraries created yet",
+                                subtitle = "Use our AI Trip Planner to craft a personalized route and save it here.",
+                                ctaLabel = "PLAN A TRIP",
+                                onCta = onOpenPlanner
                             )
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444).copy(alpha = 0.1f))
-                                    .clickable { authViewModel.deleteItineraryFromAccount(it2.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove itinerary", tint = Color(0xFFEF4444), modifier = Modifier.size(15.dp))
+                        } else {
+                            savedItineraries.forEach { it2 ->
+                                androidx.compose.runtime.key(it2.id) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 12.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                                            .padding(18.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${it2.days} Days • ${it2.budgetStyle} Budget", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.5.sp, color = LightTertiary)
+                                            Text("Curated ${it2.destinationName} Journey", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 1.dp))
+                                            Text(it2.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                        }
+                                        Row(modifier = Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "VIEW", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .clickable { onOpenItinerary(it2.id) }
+                                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(start = 8.dp)
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFEF4444).copy(alpha = 0.1f))
+                                                    .clickable { authViewModel.deleteItineraryFromAccount(it2.id) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Filled.Delete, contentDescription = "Remove itinerary", tint = Color(0xFFEF4444), modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

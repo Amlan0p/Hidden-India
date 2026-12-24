@@ -78,6 +78,7 @@ import `in`.hiddenindia.app.data.ItineraryActivity
 import `in`.hiddenindia.app.ui.components.MapMarker
 import `in`.hiddenindia.app.ui.components.MapViewer
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.ForestGreen
 import `in`.hiddenindia.app.ui.theme.HeritageGold
@@ -216,50 +217,53 @@ fun ItineraryResultScreen(
         }
     }
 
-    val resolvedImages = remember(activeDayPlan, destinationData) {
-        val usedKeys = mutableSetOf<String>()
-        val map = mutableMapOf<String, Pair<String, String?>>() // thumbnailUrl -> optional fullUrl fallback
+    val resolvedImagesByDay = remember(plan.dayPlans, destinationData) {
         val town = destinationData?.name?.trim()?.lowercase() ?: ""
-        activeDayPlan?.activities?.forEach { act ->
-            val nameLower = act.placeName.trim().lowercase()
+        plan.dayPlans.associate { dayPlan ->
+            val usedKeys = mutableSetOf<String>()
+            val map = mutableMapOf<String, Pair<String, String?>>() // thumbnailUrl -> optional fullUrl fallback
+            dayPlan.activities.forEach { act ->
+                val nameLower = act.placeName.trim().lowercase()
 
-            fun pickPlace(predicate: (String) -> Boolean) = destinationData?.places?.firstOrNull { place ->
-                val primary = place.listImage
-                predicate(place.name) && primary.isNotBlank() && !usedKeys.contains(place.image.ifBlank { primary })
-            }?.let { Pair(it.listImage, it.image.takeIf { full -> full.isNotBlank() && full != it.listImage }) to it.image.ifBlank { it.listImage } }
+                fun pickPlace(predicate: (String) -> Boolean) = destinationData?.places?.firstOrNull { place ->
+                    val primary = place.listImage
+                    predicate(place.name) && primary.isNotBlank() && !usedKeys.contains(place.image.ifBlank { primary })
+                }?.let { Pair(it.listImage, it.image.takeIf { full -> full.isNotBlank() && full != it.listImage }) to it.image.ifBlank { it.listImage } }
 
-            fun pickFood(predicate: (String) -> Boolean) = destinationData?.localFoods?.firstOrNull { food ->
-                val primary = food.listImage.orEmpty()
-                predicate(food.name) && primary.isNotBlank() && !usedKeys.contains(food.image.orEmpty().ifBlank { primary })
-            }?.let {
-                val primary = it.listImage.orEmpty()
-                val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
-                Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
+                fun pickFood(predicate: (String) -> Boolean) = destinationData?.localFoods?.firstOrNull { food ->
+                    val primary = food.listImage.orEmpty()
+                    predicate(food.name) && primary.isNotBlank() && !usedKeys.contains(food.image.orEmpty().ifBlank { primary })
+                }?.let {
+                    val primary = it.listImage.orEmpty()
+                    val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
+                    Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
+                }
+
+                fun pickExp(predicate: (String) -> Boolean) = destinationData?.localExperiences?.firstOrNull { exp ->
+                    val primary = exp.listImage.orEmpty()
+                    predicate(exp.title) && primary.isNotBlank() && !usedKeys.contains(exp.image.orEmpty().ifBlank { primary })
+                }?.let {
+                    val primary = it.listImage.orEmpty()
+                    val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
+                    Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
+                }
+
+                val match = pickPlace { it.trim().lowercase() == nameLower }
+                    ?: pickFood { it.trim().lowercase() == nameLower }
+                    ?: pickExp { it.trim().lowercase() == nameLower }
+                    ?: pickPlace { matchesName(it, act.placeName, town) }
+                    ?: pickFood { matchesName(it, act.placeName, town) }
+                    ?: pickExp { matchesName(it, act.placeName, town) }
+
+                if (match != null) {
+                    usedKeys.add(match.second)
+                    map[act.placeName] = match.first
+                }
             }
-
-            fun pickExp(predicate: (String) -> Boolean) = destinationData?.localExperiences?.firstOrNull { exp ->
-                val primary = exp.listImage.orEmpty()
-                predicate(exp.title) && primary.isNotBlank() && !usedKeys.contains(exp.image.orEmpty().ifBlank { primary })
-            }?.let {
-                val primary = it.listImage.orEmpty()
-                val full = it.image?.takeIf { f -> f.isNotBlank() && f != primary }
-                Pair(primary, full) to it.image.orEmpty().ifBlank { primary }
-            }
-
-            val match = pickPlace { it.trim().lowercase() == nameLower }
-                ?: pickFood { it.trim().lowercase() == nameLower }
-                ?: pickExp { it.trim().lowercase() == nameLower }
-                ?: pickPlace { matchesName(it, act.placeName, town) }
-                ?: pickFood { matchesName(it, act.placeName, town) }
-                ?: pickExp { matchesName(it, act.placeName, town) }
-
-            if (match != null) {
-                usedKeys.add(match.second)
-                map[act.placeName] = match.first
-            }
+            dayPlan.dayNumber to map
         }
-        map
     }
+    val resolvedImages = resolvedImagesByDay[activeDayPlan?.dayNumber].orEmpty()
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
@@ -602,71 +606,85 @@ fun ItineraryResultScreen(
                 }
             }
 
-            activeDayPlan?.let { day ->
-                item {
-                    Text(
-                        "Day ${day.dayNumber}: ${day.theme}",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                items(day.activities) { act ->
-                    val imagePair = resolvedImages[act.placeName]
-                    val actStyle = remember(act, destinationData) { resolveActivityStyle(act, destinationData) }
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(actStyle.tint.copy(alpha = 0.14f))
-                                .border(1.dp, actStyle.tint.copy(alpha = 0.35f), CircleShape),
-                            contentAlignment = Alignment.Center
+            if (plan.dayPlans.isNotEmpty()) {
+                item(key = "itinerary_day_content") {
+                    SwipeTabAnimatedContent(
+                        targetIndex = selectedDayIndex,
+                        label = "itinerary_day_transition"
+                    ) { dayIdx ->
+                        val day = plan.dayPlans.getOrNull(dayIdx) ?: return@SwipeTabAnimatedContent
+                        val dayImages = resolvedImagesByDay[day.dayNumber].orEmpty()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(actStyle.icon, contentDescription = null, tint = actStyle.tint, modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column {
-                                if (imagePair != null) {
-                                    SmartNetworkImage(
-                                        url = imagePair.first,
-                                        fallbackUrl = imagePair.second,
-                                        query = act.placeName,
-                                        category = act.activity.ifBlank { null },
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(136.dp)
-                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    )
-                                }
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Schedule, contentDescription = null, tint = TerracottaPrimary, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(act.timeSlot, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TerracottaPrimary)
+                            Text(
+                                "Day ${day.dayNumber}: ${day.theme}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            day.activities.forEachIndexed { actIdx, act ->
+                                androidx.compose.runtime.key("${day.dayNumber}_${actIdx}_${act.placeName}") {
+                                    val imagePair = dayImages[act.placeName]
+                                    val actStyle = remember(act, destinationData) { resolveActivityStyle(act, destinationData) }
+
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(actStyle.tint.copy(alpha = 0.14f))
+                                                .border(1.dp, actStyle.tint.copy(alpha = 0.35f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(actStyle.icon, contentDescription = null, tint = actStyle.tint, modifier = Modifier.size(18.dp))
                                         }
-                                        Text(act.cost, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ForestGreen)
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(act.placeName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(act.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (act.insiderTip.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = HeritageGold, modifier = Modifier.size(12.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(act.insiderTip, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Card(
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column {
+                                                if (imagePair != null) {
+                                                    SmartNetworkImage(
+                                                        url = imagePair.first,
+                                                        fallbackUrl = imagePair.second,
+                                                        query = act.placeName,
+                                                        category = act.activity.ifBlank { null },
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(136.dp)
+                                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(Icons.Default.Schedule, contentDescription = null, tint = TerracottaPrimary, modifier = Modifier.size(14.dp))
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(act.timeSlot, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TerracottaPrimary)
+                                                        }
+                                                        Text(act.cost, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ForestGreen)
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(act.placeName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text(act.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    if (act.insiderTip.isNotEmpty()) {
+                                                        Spacer(modifier = Modifier.height(4.dp))
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = HeritageGold, modifier = Modifier.size(12.dp))
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(act.insiderTip, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

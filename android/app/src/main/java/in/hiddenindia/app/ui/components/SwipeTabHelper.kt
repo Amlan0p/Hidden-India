@@ -1,9 +1,20 @@
 package `in`.hiddenindia.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -13,57 +24,118 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /**
+ * Shared guard toggled by interactive embedded views (such as Leaflet MapWebView) so
+ * horizontal pans inside the map never trigger parent tab-switching swipes, while swiping
+ * anywhere else on the screen (headers, cards, empty space) still switches tabs smoothly.
+ */
+object SwipeGestureGuard {
+    @Volatile
+    var blockTabSwipe: Boolean = false
+}
+
+/**
  * Lightweight, scroll-safe horizontal swipe gesture for switching tabs inside screens
  * (such as LazyColumn-based screens where nesting a HorizontalPager would break scrolling).
  *
- * Respects vertical scrolling and child horizontal scrollers (tab strips, chips, maps):
- * only consumes the gesture after a clear unconsumed horizontal drag exceeds [thresholdDp].
+ * Uses [rememberUpdatedState] so callbacks and edge guards never go stale across middle tabs
+ * where `canSwipeLeft` and `canSwipeRight` both remain true.
  */
 fun Modifier.horizontalTabSwipe(
     enabled: Boolean = true,
     canSwipeLeft: Boolean = true,
     canSwipeRight: Boolean = true,
-    thresholdDp: Float = 64f,
+    thresholdDp: Float = 56f,
     onSwipeLeft: () -> Unit = {},
     onSwipeRight: () -> Unit = {}
 ): Modifier = composed {
-    if (!enabled || (!canSwipeLeft && !canSwipeRight)) return@composed this
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentCanSwipeLeft by rememberUpdatedState(canSwipeLeft)
+    val currentCanSwipeRight by rememberUpdatedState(canSwipeRight)
+    val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
+    val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
     val thresholdPx = with(LocalDensity.current) { thresholdDp.dp.toPx() }
-    this.pointerInput(enabled, canSwipeLeft, canSwipeRight, thresholdPx) {
+
+    this.pointerInput(thresholdPx) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            if (!currentEnabled || SwipeGestureGuard.blockTabSwipe) return@awaitEachGesture
+            if (!currentCanSwipeLeft && !currentCanSwipeRight) return@awaitEachGesture
+
             var totalDx = 0f
             var totalDy = 0f
+            var abortedForChild = false
+
             val change = awaitHorizontalTouchSlopOrCancellation(down.id) { ch, over ->
+                if (!currentEnabled || SwipeGestureGuard.blockTabSwipe) {
+                    abortedForChild = true
+                    return@awaitHorizontalTouchSlopOrCancellation
+                }
                 val delta = ch.positionChange()
                 totalDx += delta.x
                 totalDy += delta.y
                 // Only claim if clearly more horizontal than vertical and allowed in that direction
                 val goingLeft = over < 0f
-                val allowed = if (goingLeft) canSwipeLeft else canSwipeRight
-                if (!ch.isConsumed && allowed && abs(over) > 0f && abs(totalDx) >= abs(totalDy) * 1.25f) {
+                val allowed = if (goingLeft) currentCanSwipeLeft else currentCanSwipeRight
+                if (!ch.isConsumed && allowed && abs(over) > 0f && abs(totalDx) >= abs(totalDy) * 1.2f) {
                     ch.consume()
                 }
             }
-            if (change != null && change.isConsumed) {
+
+            if (!abortedForChild && !SwipeGestureGuard.blockTabSwipe && change != null && change.isConsumed) {
                 var dragDx = totalDx
                 var dragDy = totalDy
                 val completed = drag(change.id) { dragChange ->
                     val delta = dragChange.positionChange()
                     dragDx += delta.x
                     dragDy += delta.y
-                    if (abs(dragDx) > abs(dragDy) * 1.2f) {
+                    if (abs(dragDx) > abs(dragDy) * 1.15f) {
                         dragChange.consume()
                     }
                 }
-                if (completed && abs(dragDx) >= thresholdPx && abs(dragDx) > abs(dragDy) * 1.2f) {
-                    if (dragDx < 0f && canSwipeLeft) {
-                        onSwipeLeft()
-                    } else if (dragDx > 0f && canSwipeRight) {
-                        onSwipeRight()
+                if (completed && abs(dragDx) >= thresholdPx && abs(dragDx) > abs(dragDy) * 1.15f) {
+                    if (dragDx < 0f && currentCanSwipeLeft) {
+                        currentOnSwipeLeft()
+                    } else if (dragDx > 0f && currentCanSwipeRight) {
+                        currentOnSwipeRight()
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Optimised directional slide-in + old-page fade transition used across swipeable tabs.
+ * Incoming content glides smoothly from the swipe side while the outgoing content fades away.
+ */
+@Composable
+fun SwipeTabAnimatedContent(
+    targetIndex: Int,
+    modifier: Modifier = Modifier,
+    label: String = "swipe_tab_content",
+    content: @Composable (Int) -> Unit
+) {
+    AnimatedContent(
+        targetState = targetIndex,
+        modifier = modifier,
+        transitionSpec = {
+            val forward = targetState > initialState
+            val enter = slideInHorizontally(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                initialOffsetX = { fullWidth ->
+                    val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
+                    if (forward) offset else -offset
+                }
+            ) + fadeIn(
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            )
+            val exit = fadeOut(
+                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+            )
+            (enter togetherWith exit).using(SizeTransform(clip = false))
+        },
+        label = label
+    ) { index ->
+        content(index)
     }
 }

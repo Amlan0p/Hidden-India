@@ -112,9 +112,11 @@ private class MapWebView(context: Context) : WebView(context) {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                SwipeGestureGuard.blockTabSwipe = true
                 disallowParentIntercept(true)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                SwipeGestureGuard.blockTabSwipe = false
                 disallowParentIntercept(false)
             }
         }
@@ -124,13 +126,20 @@ private class MapWebView(context: Context) : WebView(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                SwipeGestureGuard.blockTabSwipe = true
                 disallowParentIntercept(true)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                SwipeGestureGuard.blockTabSwipe = false
                 disallowParentIntercept(false)
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    override fun onDetachedFromWindow() {
+        SwipeGestureGuard.blockTabSwipe = false
+        super.onDetachedFromWindow()
     }
 
     override fun overScrollBy(
@@ -232,9 +241,11 @@ fun MapViewer(
                     .pointerInteropFilter(requestDisallowInterceptTouchEvent = disallowIntercept) { motionEvent ->
                         when (motionEvent.actionMasked) {
                             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                SwipeGestureGuard.blockTabSwipe = true
                                 disallowIntercept(true)
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                SwipeGestureGuard.blockTabSwipe = false
                                 disallowIntercept(false)
                             }
                         }
