@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Castle
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
@@ -72,11 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import `in`.hiddenindia.app.data.Destination
 import `in`.hiddenindia.app.data.ItineraryActivity
-import `in`.hiddenindia.app.ui.components.MapMarker
-import `in`.hiddenindia.app.ui.components.MapViewer
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
 import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
@@ -189,6 +185,7 @@ fun ItineraryResultScreen(
     authViewModel: AuthViewModel,
     onBack: () -> Unit,
     onViewDestination: (String) -> Unit,
+    onViewOnMap: (destinationId: String, markerId: String, lat: Double, lng: Double) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val itinerary by viewModel.currentItinerary.collectAsState()
@@ -207,8 +204,6 @@ fun ItineraryResultScreen(
     }
 
     var selectedDay by remember(plan.id) { mutableStateOf(plan.dayPlans.firstOrNull()?.dayNumber ?: 1) }
-    var showMapModal by remember { mutableStateOf(false) }
-    val activeDayPlan = plan.dayPlans.find { it.dayNumber == selectedDay } ?: plan.dayPlans.firstOrNull()
 
     androidx.compose.runtime.LaunchedEffect(itineraryActionState) {
         val state = itineraryActionState
@@ -263,7 +258,6 @@ fun ItineraryResultScreen(
             dayPlan.dayNumber to map
         }
     }
-    val resolvedImages = resolvedImagesByDay[activeDayPlan?.dayNumber].orEmpty()
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
@@ -712,7 +706,11 @@ fun ItineraryResultScreen(
                         .padding(top = 4.dp)
                         .clip(RoundedCornerShape(50))
                         .background(TerracottaPrimary)
-                        .clickable { showMapModal = true }
+                        .clickable {
+                            destinationData?.let { dest ->
+                                onViewOnMap(dest.id, dest.id, dest.coordinates.lat, dest.coordinates.lng)
+                            }
+                        }
                         .padding(vertical = 14.dp)
                         .testTag("btn_view_itinerary_map"),
                     horizontalArrangement = Arrangement.Center,
@@ -724,48 +722,6 @@ fun ItineraryResultScreen(
             }
 
             item { Spacer(modifier = Modifier.height(80.dp)) }
-        }
-    }
-
-    if (showMapModal && destinationData != null && activeDayPlan != null) {
-        val markers = remember(activeDayPlan, destinationData, resolvedImages) {
-            val town = destinationData.name.trim().lowercase()
-            activeDayPlan.activities.mapIndexedNotNull { idx, act ->
-                val coords = destinationData.places.find { matchesName(it.name, act.placeName, town) }?.coordinates
-                    ?: destinationData.localFoods.find { matchesName(it.name, act.placeName, town) }?.coordinates
-                    ?: destinationData.localExperiences.find { matchesName(it.title, act.placeName, town) }?.coordinates
-                    ?: destinationData.coordinates
-                val style = resolveActivityStyle(act, destinationData)
-                val img = resolvedImages[act.placeName]?.first
-                MapMarker(
-                    id = "act_$idx",
-                    lat = coords.lat,
-                    lng = coords.lng,
-                    name = act.placeName,
-                    kind = style.mapKind,
-                    image = img,
-                    description = act.description.ifBlank { null },
-                    insiderTip = act.insiderTip.ifBlank { null },
-                    bestTimeOfDay = act.timeSlot.ifBlank { null },
-                    estimatedCost = act.cost.ifBlank { null }
-                )
-            }
-        }
-        Dialog(onDismissRequest = { showMapModal = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(16.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("${plan.destinationName} Route Map", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { showMapModal = false })
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                MapViewer(markers = markers, userLocation = null, onMarkerClick = {}, height = 360.dp)
-            }
         }
     }
 }

@@ -563,6 +563,24 @@ fun AppNavigationHost(
                     onViewDestination = { destId ->
                         viewModel.selectDestinationById(destId)
                         navController.navigate("detail/$destId")
+                    },
+                    onViewOnMap = { destinationId, markerId, lat, lng ->
+                        viewModel.pendingMapFocus.value = MainViewModel.MapFocusRequest(
+                            destinationId = destinationId,
+                            markerId = markerId,
+                            lat = lat,
+                            lng = lng,
+                            section = "ALL"
+                        )
+                        val startId = navController.graph.findStartDestination().id
+                        navController.navigate("${Screen.MapExplorer.route}?offline=false") {
+                            popUpTo(startId) {
+                                inclusive = false
+                                saveState = false
+                            }
+                            launchSingleTop = true
+                            restoreState = false
+                        }
                     }
                 )
             }
