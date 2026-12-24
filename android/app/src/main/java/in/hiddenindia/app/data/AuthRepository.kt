@@ -27,7 +27,12 @@ import kotlinx.coroutines.withContext
  * (also used by AiRepository) so every repository fails the same way.
  */
 import `in`.hiddenindia.app.ui.theme.DEFAULT_AVATAR_SVG
+import `in`.hiddenindia.app.ui.theme.defaultAvatarForAccount
+import `in`.hiddenindia.app.ui.theme.demoRobotAvatarUrl
+import `in`.hiddenindia.app.ui.theme.isDemoAccount
+import `in`.hiddenindia.app.ui.theme.isDiceBearRobotAvatar
 import `in`.hiddenindia.app.ui.theme.normalizeAvatarSvg
+import `in`.hiddenindia.app.ui.theme.presetAvatarForAccount
 
 class AuthRepository(context: Context) {
 
@@ -44,6 +49,32 @@ class AuthRepository(context: Context) {
     fun getCustomAvatar(): String? = tokenStorage.getAvatar()
     fun saveCustomAvatar(avatar: String) = tokenStorage.saveAvatar(avatar)
 
+    /**
+     * Resolves an account's avatar:
+     * - Demo account defaults to the robot avatar when unset or using the old legacy default.
+     * - Regular accounts deterministically get 1 of the 6 Cultural Explorer Presets when unset
+     *   or when the backend still holds the old DiceBear robot URL.
+     * - Any user-chosen preset or uploaded photo is always preserved.
+     *
+     * Returns (effectiveAvatar, shouldPersistToBackend).
+     */
+    private fun resolveAccountAvatar(user: UserDto, isNewSignup: Boolean = false): Pair<String, Boolean> {
+        val rawAvatar = user.avatar
+        if (isDemoAccount(user.email)) {
+            val normalized = if (rawAvatar.isNullOrBlank()) "" else normalizeAvatarSvg(rawAvatar)
+            return if (normalized.isBlank() || normalized == DEFAULT_AVATAR_SVG) {
+                demoRobotAvatarUrl(user.email) to true
+            } else {
+                normalized to false
+            }
+        }
+        val assignedPreset = presetAvatarForAccount(user.email.ifBlank { user.id }).svg
+        if (isNewSignup || rawAvatar.isNullOrBlank() || isDiceBearRobotAvatar(rawAvatar)) {
+            return assignedPreset to true
+        }
+        return normalizeAvatarSvg(rawAvatar) to false
+    }
+
     suspend fun signup(
         name: String,
         email: String,
@@ -54,12 +85,14 @@ class AuthRepository(context: Context) {
         if (result is ApiResult.Success) {
             tokenStorage.saveToken(result.data.token)
             val user = result.data.user
-            val effectiveAvatar = normalizeAvatarSvg(user.avatar)
+            val (effectiveAvatar, _) = resolveAccountAvatar(user, isNewSignup = true)
             val updatedUser = user.copy(avatar = effectiveAvatar)
             tokenStorage.saveUser(updatedUser)
             tokenStorage.saveAvatar(effectiveAvatar)
+            ApiResult.Success(result.data.copy(user = updatedUser))
+        } else {
+            result
         }
-        result
     }
 
     suspend fun login(email: String, password: String): ApiResult<AuthResponse> = withContext(Dispatchers.IO) {
@@ -67,19 +100,17 @@ class AuthRepository(context: Context) {
         if (result is ApiResult.Success) {
             tokenStorage.saveToken(result.data.token)
             val user = result.data.user
-            // If user has a locally preserved avatar from a previous device session, keep it;
-            // otherwise normalize and default to 1st preset.
-            val localAvatar = tokenStorage.getAvatar()
-            val effectiveAvatar = when {
-                !localAvatar.isNullOrBlank() -> localAvatar
-                !user.avatar.isNullOrBlank() -> normalizeAvatarSvg(user.avatar)
-                else -> DEFAULT_AVATAR_SVG
-            }
+            val (effectiveAvatar, shouldPersist) = resolveAccountAvatar(user)
             val updatedUser = user.copy(avatar = effectiveAvatar)
             tokenStorage.saveUser(updatedUser)
             tokenStorage.saveAvatar(effectiveAvatar)
+            if (shouldPersist) {
+                safeApiCall { api.updateProfile(ProfileUpdateRequest(null, effectiveAvatar, null)) }
+            }
+            ApiResult.Success(result.data.copy(user = updatedUser))
+        } else {
+            result
         }
-        result
     }
 
     /** Calls the backend logout endpoint, then always clears the local token regardless of the result. */
@@ -93,15 +124,13 @@ class AuthRepository(context: Context) {
         val result = safeApiCall { api.getMe() }
         if (result is ApiResult.Success) {
             val user = result.data.user
-            val localAvatar = tokenStorage.getAvatar()
-            val effectiveAvatar = when {
-                !localAvatar.isNullOrBlank() -> localAvatar
-                !user.avatar.isNullOrBlank() -> normalizeAvatarSvg(user.avatar)
-                else -> DEFAULT_AVATAR_SVG
-            }
+            val (effectiveAvatar, shouldPersist) = resolveAccountAvatar(user)
             val updatedUser = user.copy(avatar = effectiveAvatar)
             tokenStorage.saveUser(updatedUser)
             tokenStorage.saveAvatar(effectiveAvatar)
+            if (shouldPersist) {
+                safeApiCall { api.updateProfile(ProfileUpdateRequest(null, effectiveAvatar, null)) }
+            }
             ApiResult.Success(UserEnvelopeResponse(updatedUser))
         } else {
             result
@@ -113,11 +142,15 @@ class AuthRepository(context: Context) {
         avatar: String? = null,
         role: String? = null
     ): ApiResult<UserEnvelopeResponse> = withContext(Dispatchers.IO) {
-        val avatarToSave = avatar?.let { normalizeAvatarSvg(it) }
+        val cached = tokenStorage.getCachedUser()
+        val avatarToSave = avatar?.let {
+            if (it.isBlank()) defaultAvatarForAccount(cached?.email, cached?.id)
+            else normalizeAvatarSvg(it)
+        }
         val result = safeApiCall { api.updateProfile(ProfileUpdateRequest(name, avatarToSave, role)) }
         if (result is ApiResult.Success) {
             val user = result.data.user
-            val resolvedAvatar = avatarToSave ?: normalizeAvatarSvg(user.avatar)
+            val resolvedAvatar = avatarToSave ?: resolveAccountAvatar(user).first
             val updatedUser = user.copy(avatar = resolvedAvatar)
             tokenStorage.saveUser(updatedUser)
             tokenStorage.saveAvatar(resolvedAvatar)
@@ -127,7 +160,6 @@ class AuthRepository(context: Context) {
             if (!avatarToSave.isNullOrBlank()) {
                 tokenStorage.saveAvatar(avatarToSave)
             }
-            val cached = tokenStorage.getCachedUser()
             if (cached != null) {
                 val updatedCached = cached.copy(
                     name = name ?: cached.name,

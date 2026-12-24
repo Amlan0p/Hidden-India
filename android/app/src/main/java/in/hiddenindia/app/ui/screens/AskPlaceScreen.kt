@@ -403,22 +403,42 @@ fun AskPlaceScreen(
                 Icon(Icons.Filled.Add, contentDescription = "Add suggested prompt", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
 
-            Box(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                BasicTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    enabled = !isLoading,
-                    textStyle = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier.fillMaxWidth().testTag("chat_input_field")
-                )
-                if (inputText.isEmpty()) {
-                    Text(
-                        text = destination?.let { "Ask about ${it.name}..." } ?: "Ask about any place, food, or history in India...",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
+            BasicTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                enabled = !isLoading,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 6.dp)
+                    .testTag("chat_input_field"),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (inputText.isEmpty()) {
+                            Text(
+                                text = destination?.let { "Ask about ${it.name}..." } ?: "Ask about any place, food, or history in India...",
+                                fontSize = 13.sp,
+                                style = TextStyle(
+                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
+                    }
                 }
-            }
+            )
 
             val canSend = inputText.isNotBlank() && !isLoading
             Box(

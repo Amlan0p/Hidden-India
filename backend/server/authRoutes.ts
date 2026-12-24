@@ -12,6 +12,7 @@ import {
   updateUser,
   updateUserPassword,
   toPublicUser,
+  presetAvatarForEmail,
 } from './db';
 
 export interface AuthedRequest extends Request {
@@ -91,7 +92,7 @@ authRouter.post(
       name: trimmedName,
       email: trimmedEmail,
       passwordHash,
-      avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(trimmedEmail)}`,
+      avatar: presetAvatarForEmail(trimmedEmail),
       role: 'Conscious Explorer',
     });
     await toggleFavorite(user.id, 'bundi');

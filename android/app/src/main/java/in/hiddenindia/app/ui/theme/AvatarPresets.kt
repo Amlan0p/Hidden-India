@@ -154,7 +154,45 @@ val AVATAR_PRESETS: List<AvatarPreset> = listOf(
     )
 )
 
+const val DEMO_ACCOUNT_EMAIL = "developer@hidden_india.in"
+
 val DEFAULT_AVATAR_SVG: String = AVATAR_PRESETS.first().svg
+
+fun isDemoAccount(email: String?): Boolean =
+    email?.trim()?.equals(DEMO_ACCOUNT_EMAIL, ignoreCase = true) == true
+
+fun isDiceBearRobotAvatar(avatar: String?): Boolean =
+    avatar?.contains("api.dicebear.com", ignoreCase = true) == true &&
+        avatar.contains("bottts", ignoreCase = true)
+
+fun demoRobotAvatarUrl(email: String = DEMO_ACCOUNT_EMAIL): String {
+    val clean = email.trim().lowercase().ifBlank { DEMO_ACCOUNT_EMAIL }
+    return "https://api.dicebear.com/7.x/bottts/svg?seed=${java.net.URLEncoder.encode(clean, "UTF-8")}"
+}
+
+/**
+ * Deterministically maps an account seed (email or userId) to one of the 6
+ * Cultural Explorer Presets so the same account always gets the same preset
+ * until the user picks another avatar.
+ */
+fun presetAvatarForAccount(seed: String?): AvatarPreset {
+    val clean = seed?.trim()?.lowercase().orEmpty()
+    if (clean.isEmpty()) return AVATAR_PRESETS.first()
+    var hash = 0
+    for (ch in clean) {
+        hash = hash * 31 + ch.code
+    }
+    val index = ((hash % AVATAR_PRESETS.size) + AVATAR_PRESETS.size) % AVATAR_PRESETS.size
+    return AVATAR_PRESETS[index]
+}
+
+fun defaultAvatarForAccount(email: String?, userId: String? = null): String {
+    return if (isDemoAccount(email)) {
+        demoRobotAvatarUrl(email ?: DEMO_ACCOUNT_EMAIL)
+    } else {
+        presetAvatarForAccount(email?.takeIf { it.isNotBlank() } ?: userId).svg
+    }
+}
 
 /**
  * Normalizes an avatar string from backend data URIs or empty values so it matches

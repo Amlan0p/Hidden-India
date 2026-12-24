@@ -70,10 +70,10 @@ import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.components.AvatarSize
 import `in`.hiddenindia.app.ui.components.UserAvatar
 import `in`.hiddenindia.app.ui.theme.AVATAR_PRESETS
-import `in`.hiddenindia.app.ui.theme.DEFAULT_AVATAR_SVG
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.LightTertiary
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.defaultAvatarForAccount
 import `in`.hiddenindia.app.ui.theme.normalizeAvatarSvg
 import `in`.hiddenindia.app.ui.theme.ThemeController
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -258,12 +258,14 @@ fun ProfileScreen(
                                 fontFamily = PlayfairDisplay,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
+                                maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                if (themeController.isDark) "Pure black background with warm orange accents" else "Warm terracotta & sand palette",
+                                if (themeController.isDark) "Pure black & ember palette" else "Warm terracotta & sand palette",
                                 fontFamily = JetBrainsMono,
                                 fontSize = 10.sp,
+                                maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -320,6 +322,8 @@ fun ProfileScreen(
             currentName = currentUser?.name ?: "",
             currentRole = currentUser?.role ?: "Cultural Connoisseur",
             currentAvatar = currentUser?.avatar ?: "",
+            currentEmail = currentUser?.email,
+            currentUserId = currentUser?.id,
             onDismiss = { showEditModal = false }
         )
     }
@@ -401,11 +405,21 @@ private fun EditProfileDialog(
     currentName: String,
     currentRole: String,
     currentAvatar: String,
+    currentEmail: String?,
+    currentUserId: String?,
     onDismiss: () -> Unit
 ) {
     var nameInput by remember { mutableStateOf(currentName) }
     var roleInput by remember { mutableStateOf(currentRole) }
-    val initialAvatar = remember(currentAvatar) { normalizeAvatarSvg(currentAvatar) }
+    val accountDefaultAvatar = remember(currentEmail, currentUserId) {
+        defaultAvatarForAccount(currentEmail, currentUserId)
+    }
+    val normalizedDefaultAvatar = remember(accountDefaultAvatar) {
+        normalizeAvatarSvg(accountDefaultAvatar)
+    }
+    val initialAvatar = remember(currentAvatar, accountDefaultAvatar) {
+        if (currentAvatar.isBlank()) accountDefaultAvatar else normalizeAvatarSvg(currentAvatar)
+    }
     var selectedAvatar by remember { mutableStateOf(initialAvatar) }
     val profileActionState by authViewModel.profileActionState.collectAsState()
     val context = LocalContext.current
@@ -480,23 +494,42 @@ private fun EditProfileDialog(
                         Column(modifier = Modifier.padding(start = 14.dp)) {
                             Text("Profile Picture", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                             Text("Choose a preset below or upload your own.", fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.background)
                                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                         .clickable { photoPicker.launch("image/*") }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(Icons.Filled.Upload, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(14.dp))
-                                    Text("  Upload Photo", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                                if (normalizeAvatarSvg(selectedAvatar) != DEFAULT_AVATAR_SVG) {
                                     Text(
-                                        "  Reset to Default", fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = 8.dp).clickable { selectedAvatar = DEFAULT_AVATAR_SVG }
+                                        "  Upload Photo",
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (normalizeAvatarSvg(selectedAvatar) != normalizedDefaultAvatar) {
+                                    Text(
+                                        "Reset to Default",
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                            .clickable { selectedAvatar = normalizedDefaultAvatar }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
                             }
@@ -563,7 +596,7 @@ private fun EditProfileDialog(
                                     authViewModel.updateProfile(
                                         name = nameInput.trim().ifBlank { currentName.ifBlank { "Explorer" } },
                                         role = roleInput.trim().ifBlank { "Conscious Explorer" },
-                                        avatar = selectedAvatar.ifBlank { currentAvatar.ifBlank { DEFAULT_AVATAR_SVG } }
+                                        avatar = selectedAvatar.ifBlank { currentAvatar.ifBlank { accountDefaultAvatar } }
                                     )
                                 }
                                 .padding(horizontal = 18.dp, vertical = 10.dp),

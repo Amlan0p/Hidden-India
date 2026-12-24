@@ -374,7 +374,10 @@ function rowToConversation(row: any) {
   };
 }
 
-const DEVELOPER_DEFAULT_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
+export const DEMO_ROBOT_AVATAR =
+  'https://api.dicebear.com/7.x/bottts/svg?seed=developer%40hidden_india.in';
+
+const DEVELOPER_LEGACY_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
   <defs>
     <linearGradient id="bg1" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -392,6 +395,113 @@ const DEVELOPER_DEFAULT_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURICo
   <path d="M26 102 C28 78 44 70 60 70 C76 70 92 78 94 102 Z" fill="#fff7ed"/>
   <path d="M54 70 L60 88 L66 70 Z" fill="#ea580c"/>
 </svg>`.trim())}`;
+
+const encodeSvg = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
+
+export const CULTURAL_PRESET_AVATARS: string[] = [
+  // 0: Cultural Connoisseur
+  DEVELOPER_LEGACY_AVATAR,
+  // 1: Himalayan Nomad
+  encodeSvg(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#bg2)" stroke="#38bdf8" stroke-width="2"/>
+  <path d="M38 46 C38 30 48 22 60 22 C72 22 82 30 82 46 C82 56 76 64 60 66 C44 64 38 56 38 46 Z" fill="#fde047" fill-opacity="0.8"/>
+  <path d="M34 44 C34 26 46 16 60 16 C74 16 86 26 86 44 C82 38 72 36 60 36 C48 36 38 38 34 44 Z" fill="#0284c7"/>
+  <rect x="44" y="44" width="14" height="9" rx="3" fill="#0f172a"/>
+  <rect x="62" y="44" width="14" height="9" rx="3" fill="#0f172a"/>
+  <line x1="58" y1="48" x2="62" y2="48" stroke="#0f172a" stroke-width="2"/>
+  <path d="M24 104 C26 76 44 68 60 68 C76 68 94 76 96 104 Z" fill="#e0f2fe"/>
+  <path d="M52 68 L60 104 L68 68 Z" fill="#0284c7"/>
+</svg>`),
+  // 2: Heritage Chronicler
+  encodeSvg(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#be123c" />
+      <stop offset="100%" stop-color="#4c0519" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#bg3)" stroke="#fb7185" stroke-width="2"/>
+  <circle cx="60" cy="50" r="22" fill="#fed7aa"/>
+  <path d="M36 46 C36 28 46 20 60 20 C74 20 84 28 84 46 C84 56 80 64 80 72 C74 58 72 38 60 38 C48 38 46 58 40 72 C40 64 36 56 36 46 Z" fill="#1e1b4b"/>
+  <circle cx="60" cy="42" r="2" fill="#be123c"/>
+  <circle cx="52" cy="48" r="2.2" fill="#1e1b4b"/>
+  <circle cx="68" cy="48" r="2.2" fill="#1e1b4b"/>
+  <path d="M26 104 C28 78 44 68 60 68 C76 68 92 78 94 104 Z" fill="#fdf2f8"/>
+  <path d="M44 68 L60 104 L84 76 Z" fill="#e11d48"/>
+</svg>`),
+  // 3: Wildlife Naturalist
+  encodeSvg(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#bg4)" stroke="#34d399" stroke-width="2"/>
+  <ellipse cx="60" cy="38" rx="28" ry="8" fill="#a16207"/>
+  <path d="M42 38 C42 24 50 18 60 18 C70 18 78 24 78 38 Z" fill="#ca8a04"/>
+  <path d="M42 42 C42 38 48 38 60 38 C72 38 78 38 78 42 C78 56 74 64 60 66 C46 64 42 56 42 42 Z" fill="#fed7aa"/>
+  <circle cx="52" cy="48" r="2" fill="#1e293b"/>
+  <circle cx="68" cy="48" r="2" fill="#1e293b"/>
+  <path d="M26 104 C28 78 44 70 60 70 C76 70 92 78 94 104 Z" fill="#fef08a"/>
+  <path d="M48 70 L60 104 L72 70 Z" fill="#047857"/>
+</svg>`),
+  // 4: Spiritual Seeker
+  encodeSvg(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg5" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#451a03" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#bg5)" stroke="#fbbf24" stroke-width="2"/>
+  <circle cx="60" cy="48" r="20" fill="#fed7aa"/>
+  <path d="M58 36 L62 36 L60 46 Z" fill="#dc2626"/>
+  <circle cx="60" cy="47" r="1.5" fill="#fbbf24"/>
+  <circle cx="52" cy="48" r="2" fill="#1e293b"/>
+  <circle cx="68" cy="48" r="2" fill="#1e293b"/>
+  <path d="M26 104 C28 78 44 68 60 68 C76 68 92 78 94 104 Z" fill="#fef3c7"/>
+  <path d="M38 72 L60 104 L82 72 Z" fill="#f59e0b"/>
+</svg>`),
+  // 5: Coast-to-Coast Wanderer
+  encodeSvg(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg6" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#134e4a" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#bg6)" stroke="#2dd4bf" stroke-width="2"/>
+  <path d="M36 40 C36 24 48 18 60 18 C72 18 84 24 84 40 L92 44 L92 48 L84 46 C82 56 74 64 60 66 C46 64 38 56 36 46 L28 48 L28 44 Z" fill="#fed7aa"/>
+  <path d="M34 36 C34 22 46 16 60 16 C74 16 86 22 86 36 Z" fill="#14b8a6"/>
+  <rect x="28" y="40" width="8" height="14" rx="3" fill="#0f172a"/>
+  <rect x="84" y="40" width="8" height="14" rx="3" fill="#0f172a"/>
+  <path d="M26 104 C28 78 44 70 60 70 C76 70 92 78 94 104 Z" fill="#ccfbf1"/>
+  <path d="M52 70 L60 104 L68 70 Z" fill="#0f766e"/>
+</svg>`),
+];
+
+export function presetAvatarForEmail(email: string): string {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean) return CULTURAL_PRESET_AVATARS[0];
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) {
+    hash = (Math.imul(hash, 31) + clean.charCodeAt(i)) | 0;
+  }
+  const idx = ((hash % CULTURAL_PRESET_AVATARS.length) + CULTURAL_PRESET_AVATARS.length) % CULTURAL_PRESET_AVATARS.length;
+  return CULTURAL_PRESET_AVATARS[idx];
+}
 
 // ----------------------------------------------------
 // Seed the demo account (Developer) so the "Try Demo Account" button
@@ -413,15 +523,15 @@ export async function seedDemoAccount(): Promise<void> {
     if (existing.name !== 'Developer') {
       await getPool().query("UPDATE users SET name = 'Developer' WHERE id = $1", [existing.id]);
     }
-    // Update avatar to clean SVG avatar
+    // Keep the robot avatar as the demo account's default
     if (
       !existing.avatar ||
       existing.avatar.includes('Indian_man_portrait') ||
       existing.avatar.includes('googleusercontent') ||
-      existing.avatar.includes('utf8')
+      existing.avatar === DEVELOPER_LEGACY_AVATAR
     ) {
       await getPool().query('UPDATE users SET avatar = $1 WHERE id = $2', [
-        DEVELOPER_DEFAULT_AVATAR,
+        DEMO_ROBOT_AVATAR,
         existing.id,
       ]);
     }
@@ -433,7 +543,7 @@ export async function seedDemoAccount(): Promise<void> {
     name: 'Developer',
     email: 'developer@hidden_india.in',
     passwordHash,
-    avatar: DEVELOPER_DEFAULT_AVATAR,
+    avatar: DEMO_ROBOT_AVATAR,
     role: 'Cultural Connoisseur',
   });
 
