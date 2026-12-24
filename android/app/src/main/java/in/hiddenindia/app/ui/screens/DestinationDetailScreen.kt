@@ -136,7 +136,7 @@ fun DestinationDetailScreen(
     var isEmergencyLoading by remember(destination.id) { mutableStateOf(false) }
     var emergencyLookupFailed by remember(destination.id) { mutableStateOf(false) }
     var emergencyRetryNonce by remember(destination.id) { mutableIntStateOf(0) }
-    val tabs = listOf("Lore & Heritage", "Key Places", "Hotels", "Local Food", "Experiences", "Emergency")
+    val tabs = listOf("Lore & Heritage", "Key Places", "Local Food", "Experiences", "Hotels", "Emergency")
 
     androidx.compose.runtime.LaunchedEffect(destination.id, selectedTabIndex, isOfflineOnly, emergencyRetryNonce) {
         if (selectedTabIndex == 5 && !isOfflineOnly && (emergencyFacilities == null || emergencyRetryNonce > 0)) {
@@ -431,6 +431,138 @@ fun DestinationDetailScreen(
                 }
             }
 
+            // Persistent Interactive Map above tabs (visible on every tab)
+            item(key = "destination_persistent_map") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val resolvedSnap = `in`.hiddenindia.app.ui.components.rememberResolvedImages(destination, isOfflineOnly).toMap()
+                    val placeMarkers = remember(destination, resolvedSnap) {
+                        val list = mutableListOf<`in`.hiddenindia.app.ui.components.MapMarker>()
+                        list.add(
+                            `in`.hiddenindia.app.ui.components.MapMarker(
+                                id = destination.id,
+                                lat = destination.coordinates.lat,
+                                lng = destination.coordinates.lng,
+                                name = destination.name,
+                                kind = "center",
+                                isCenter = true,
+                                image = destination.coverImage.ifBlank { null },
+                                description = destination.description.ifBlank { destination.tagline }.ifBlank { null },
+                                category = "${destination.state} • Center"
+                            )
+                        )
+                        destination.places.forEach { p ->
+                            p.coordinates?.let { c ->
+                                list.add(
+                                    `in`.hiddenindia.app.ui.components.MapMarker(
+                                        id = p.id,
+                                        lat = c.lat,
+                                        lng = c.lng,
+                                        name = p.name,
+                                        kind = if (p.isSecretGem) "gem" else "place",
+                                        image = p.listImage.ifBlank { resolvedSnap[p.id] ?: "" }.ifBlank { null },
+                                        description = p.description.ifBlank { null },
+                                        category = p.category.ifBlank { null },
+                                        insiderTip = p.insiderTip.ifBlank { null },
+                                        bestTimeOfDay = p.bestTimeOfDay.ifBlank { null },
+                                        estimatedCost = p.estimatedCost.ifBlank { null }
+                                    )
+                                )
+                            }
+                        }
+                        destination.localFoods.forEachIndexed { i, f ->
+                            val c = f.coordinates ?: destination.coordinates
+                            list.add(
+                                `in`.hiddenindia.app.ui.components.MapMarker(
+                                    id = f.id ?: "food_$i",
+                                    lat = c.lat,
+                                    lng = c.lng,
+                                    name = f.name,
+                                    kind = "food",
+                                    image = f.listImage?.ifBlank { null } ?: resolvedSnap[f.id ?: "food_$i"],
+                                    description = f.description.ifBlank { null },
+                                    category = null,
+                                    insiderTip = f.whereToTry.ifBlank { null }?.let { "Try it at: $it" },
+                                    estimatedCost = null
+                                )
+                            )
+                        }
+                        destination.localExperiences.forEach { e ->
+                            val c = e.coordinates ?: destination.coordinates
+                            list.add(
+                                `in`.hiddenindia.app.ui.components.MapMarker(
+                                    id = e.id,
+                                    lat = c.lat,
+                                    lng = c.lng,
+                                    name = e.title,
+                                    kind = "experience",
+                                    image = e.listImage?.ifBlank { null } ?: resolvedSnap[e.id],
+                                    description = e.description.ifBlank { null },
+                                    category = e.category.ifBlank { null },
+                                    insiderTip = e.communityHost.ifBlank { null }?.let { "Hosted by: $it" },
+                                    bestTimeOfDay = e.duration.ifBlank { null },
+                                    estimatedCost = e.cost.ifBlank { null }
+                                )
+                            )
+                        }
+                        list
+                    }
+                    if (placeMarkers.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 4.dp, bottom = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = TerracottaPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "INTERACTIVE MAP",
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.sp,
+                                    color = TerracottaPrimary
+                                )
+                            }
+                            Text(
+                                text = "Explore ${destination.name} on Map",
+                                fontFamily = PlayfairDisplay,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            Text(
+                                text = "${destination.places.size} places • ${destination.localFoods.size} local foods • ${destination.localExperiences.size} experiences",
+                                fontFamily = JetBrainsMono,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                        `in`.hiddenindia.app.ui.components.MapViewer(
+                            markers = placeMarkers,
+                            userLocation = null,
+                            onMarkerClick = {},
+                            height = 340.dp,
+                            focusTarget = mapFocusTarget,
+                            offlineOnly = isOfflineOnly,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .testTag("destination_interactive_map")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+
             // Section Tabs
             item {
                 ScrollableTabRow(
@@ -525,94 +657,6 @@ fun DestinationDetailScreen(
                     }
                 }
                 1 -> { // Key Places
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val resolvedSnap = `in`.hiddenindia.app.ui.components.rememberResolvedImages(destination, isOfflineOnly).toMap()
-                        val placeMarkers = remember(destination, resolvedSnap) {
-                            val list = mutableListOf<`in`.hiddenindia.app.ui.components.MapMarker>()
-                            list.add(
-                                `in`.hiddenindia.app.ui.components.MapMarker(
-                                    id = destination.id,
-                                    lat = destination.coordinates.lat,
-                                    lng = destination.coordinates.lng,
-                                    name = destination.name,
-                                    kind = "center",
-                                    isCenter = true,
-                                    image = destination.coverImage.ifBlank { null },
-                                    description = destination.description.ifBlank { destination.tagline }.ifBlank { null },
-                                    category = "${destination.state} • Center"
-                                )
-                            )
-                            destination.places.forEach { p ->
-                                p.coordinates?.let { c ->
-                                    list.add(
-                                        `in`.hiddenindia.app.ui.components.MapMarker(
-                                            id = p.id,
-                                            lat = c.lat,
-                                            lng = c.lng,
-                                            name = p.name,
-                                            kind = if (p.isSecretGem) "gem" else "place",
-                                            image = p.listImage.ifBlank { resolvedSnap[p.id] ?: "" }.ifBlank { null },
-                                            description = p.description.ifBlank { null },
-                                            category = p.category.ifBlank { null },
-                                            insiderTip = p.insiderTip.ifBlank { null },
-                                            bestTimeOfDay = p.bestTimeOfDay.ifBlank { null },
-                                            estimatedCost = p.estimatedCost.ifBlank { null }
-                                        )
-                                    )
-                                }
-                            }
-                            destination.localFoods.forEachIndexed { i, f ->
-                                val c = f.coordinates ?: destination.coordinates
-                                list.add(
-                                    `in`.hiddenindia.app.ui.components.MapMarker(
-                                        id = f.id ?: "food_$i",
-                                        lat = c.lat,
-                                        lng = c.lng,
-                                        name = f.name,
-                                        kind = "food",
-                                        image = f.listImage?.ifBlank { null } ?: resolvedSnap[f.id ?: "food_$i"],
-                                        description = f.description.ifBlank { null },
-                                        category = null,
-                                        insiderTip = f.whereToTry.ifBlank { null }?.let { "Try it at: $it" },
-                                        estimatedCost = null
-                                    )
-                                )
-                            }
-                            destination.localExperiences.forEach { e ->
-                                val c = e.coordinates ?: destination.coordinates
-                                list.add(
-                                    `in`.hiddenindia.app.ui.components.MapMarker(
-                                        id = e.id,
-                                        lat = c.lat,
-                                        lng = c.lng,
-                                        name = e.title,
-                                        kind = "experience",
-                                        image = e.listImage?.ifBlank { null } ?: resolvedSnap[e.id],
-                                        description = e.description.ifBlank { null },
-                                        category = e.category.ifBlank { null },
-                                        insiderTip = e.communityHost.ifBlank { null }?.let { "Hosted by: $it" },
-                                        bestTimeOfDay = e.duration.ifBlank { null },
-                                        estimatedCost = e.cost.ifBlank { null }
-                                    )
-                                )
-                            }
-                            list
-                        }
-                        if (placeMarkers.isNotEmpty()) {
-                            `in`.hiddenindia.app.ui.components.MapViewer(
-                                markers = placeMarkers,
-                                userLocation = null,
-                                onMarkerClick = {},
-                                height = 340.dp,
-                                focusTarget = mapFocusTarget,
-                                offlineOnly = isOfflineOnly,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .testTag("destination_interactive_map")
-                            )
-                        }
-                    }
                     destination.places.forEach { place ->
                         Card(
                             modifier = Modifier
@@ -755,7 +799,205 @@ fun DestinationDetailScreen(
                         }
                     }
                 }
-                2 -> { // Hotels
+                2 -> { // Local Food
+                    destination.localFoods.forEachIndexed { foodIdx, food ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column {
+                                val foodImg = food.listImage
+                                if (!foodImg.isNullOrEmpty()) {
+                                    var foodLoadFailed by remember(foodImg) { mutableStateOf(false) }
+                                    if (!foodLoadFailed) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context)
+                                                .data(foodImg)
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = food.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(150.dp)
+                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                                            onError = { foodLoadFailed = true }
+                                        )
+                                    } else {
+                                        // Stored URL is broken: look for a verified image instead.
+                                        WikiVerifiedImage(
+                                            query = food.name,
+                                            category = "Food",
+                                            area = "${destination.name}, ${destination.state}",
+                                            offlineOnly = isOfflineOnly,
+                                            recordId = food.id,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(150.dp)
+                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                        )
+                                    }
+                                } else {
+                                    WikiVerifiedImage(
+                                        query = food.name,
+                                        category = "Food",
+                                        area = "${destination.name}, ${destination.state}",
+                                        offlineOnly = isOfflineOnly,
+                                        recordId = food.id,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(150.dp)
+                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(food.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(food.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (food.whereToTry.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text("Try at: ${food.whereToTry}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                    }
+                                    val foodCoords = food.coordinates ?: destination.coordinates
+                                    val foodMarkerId = food.id ?: "food_$foodIdx"
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .testTag("btn_view_on_map_$foodMarkerId")
+                                            .clickable {
+                                                onViewPlaceOnMap(destination.id, foodMarkerId, foodCoords.lat, foodCoords.lng)
+                                            }
+                                    ) {
+                                        Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("View on Map", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = ForestGreen)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                3 -> { // Experiences & Guidelines
+                    destination.localExperiences.forEach { exp ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column {
+                                val expImg = exp.listImage
+                                if (!expImg.isNullOrEmpty()) {
+                                    var expLoadFailed by remember(expImg) { mutableStateOf(false) }
+                                    if (!expLoadFailed) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context)
+                                                .data(expImg)
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = exp.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(150.dp)
+                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                                            onError = { expLoadFailed = true }
+                                        )
+                                    } else {
+                                        // Stored URL is broken: look for a verified image instead.
+                                        WikiVerifiedImage(
+                                            query = exp.title,
+                                            category = exp.category,
+                                            area = "${destination.name}, ${destination.state}",
+                                            offlineOnly = isOfflineOnly,
+                                            recordId = exp.id,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(150.dp)
+                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                        )
+                                    }
+                                } else {
+                                    WikiVerifiedImage(
+                                        query = exp.title,
+                                        category = exp.category,
+                                        area = "${destination.name}, ${destination.state}",
+                                        offlineOnly = isOfflineOnly,
+                                        recordId = exp.id,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(150.dp)
+                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(exp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        if (exp.category.isNotBlank()) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = TerracottaPrimary.copy(alpha = 0.15f)) {
+                                                Text(exp.category, color = TerracottaPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(exp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    if (exp.communityHost.isNotBlank()) {
+                                        Text("Host: ${exp.communityHost}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                    val durationAndCost = listOf(exp.duration, exp.cost).filter { it.isNotBlank() }.joinToString(" • ")
+                                    if (durationAndCost.isNotBlank()) {
+                                        Text(durationAndCost, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestGreen)
+                                    }
+                                    val expCoords = exp.coordinates ?: destination.coordinates
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .testTag("btn_view_on_map_${exp.id}")
+                                            .clickable {
+                                                onViewPlaceOnMap(destination.id, exp.id, expCoords.lat, expCoords.lng)
+                                            }
+                                    ) {
+                                        Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("View on Map", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = ForestGreen)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Cultural Etiquette", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            destination.culturalGuidelines.forEach { guide ->
+                                Card(
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                ) {
+                                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Eco, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(guide, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                4 -> { // Hotels
                     destination.hotels.forEach { hotel ->
                         Card(
                             modifier = Modifier
@@ -850,175 +1092,6 @@ fun DestinationDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(24.dp)
                         )
-                    }
-                }
-                3 -> { // Local Food
-                    destination.localFoods.forEach { food ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column {
-                                val foodImg = food.listImage
-                                if (!foodImg.isNullOrEmpty()) {
-                                    var foodLoadFailed by remember(foodImg) { mutableStateOf(false) }
-                                    if (!foodLoadFailed) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(foodImg)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = food.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(150.dp)
-                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                                            onError = { foodLoadFailed = true }
-                                        )
-                                    } else {
-                                        // Stored URL is broken: look for a verified image instead.
-                                        WikiVerifiedImage(
-                                            query = food.name,
-                                            category = "Food",
-                                            area = "${destination.name}, ${destination.state}",
-                                            offlineOnly = isOfflineOnly,
-                                            recordId = food.id,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(150.dp)
-                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                        )
-                                    }
-                                } else {
-                                    WikiVerifiedImage(
-                                        query = food.name,
-                                        category = "Food",
-                                        area = "${destination.name}, ${destination.state}",
-                                        offlineOnly = isOfflineOnly,
-                                        recordId = food.id,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(150.dp)
-                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                    )
-                                }
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(food.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(food.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (food.whereToTry.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text("Try at: ${food.whereToTry}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                4 -> { // Experiences & Guidelines
-                    destination.localExperiences.forEach { exp ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column {
-                                val expImg = exp.listImage
-                                if (!expImg.isNullOrEmpty()) {
-                                    var expLoadFailed by remember(expImg) { mutableStateOf(false) }
-                                    if (!expLoadFailed) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(expImg)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = exp.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(150.dp)
-                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                                            onError = { expLoadFailed = true }
-                                        )
-                                    } else {
-                                        // Stored URL is broken: look for a verified image instead.
-                                        WikiVerifiedImage(
-                                            query = exp.title,
-                                            category = exp.category,
-                                            area = "${destination.name}, ${destination.state}",
-                                            offlineOnly = isOfflineOnly,
-                                            recordId = exp.id,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(150.dp)
-                                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                        )
-                                    }
-                                } else {
-                                    WikiVerifiedImage(
-                                        query = exp.title,
-                                        category = exp.category,
-                                        area = "${destination.name}, ${destination.state}",
-                                        offlineOnly = isOfflineOnly,
-                                        recordId = exp.id,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(150.dp)
-                                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                    )
-                                }
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(exp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                        if (exp.category.isNotBlank()) {
-                                            Surface(shape = RoundedCornerShape(6.dp), color = TerracottaPrimary.copy(alpha = 0.15f)) {
-                                                Text(exp.category, color = TerracottaPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(exp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    if (exp.communityHost.isNotBlank()) {
-                                        Text("Host: ${exp.communityHost}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                    }
-                                    val durationAndCost = listOf(exp.duration, exp.cost).filter { it.isNotBlank() }.joinToString(" • ")
-                                    if (durationAndCost.isNotBlank()) {
-                                        Text(durationAndCost, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestGreen)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Cultural Etiquette", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            destination.culturalGuidelines.forEach { guide ->
-                                Card(
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                ) {
-                                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Eco, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(guide, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
                 5 -> { // Emergency

@@ -11,7 +11,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
@@ -29,7 +33,22 @@ fun NumberedFieldLabel(number: Int, label: String) {
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text("$number", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = "$number",
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                textAlign = TextAlign.Center,
+                style = TextStyle(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
         }
         Text(
             text = label.uppercase(),
@@ -37,6 +56,9 @@ fun NumberedFieldLabel(number: Int, label: String) {
             fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
             letterSpacing = 0.5.sp,
+            style = TextStyle(
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
