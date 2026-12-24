@@ -813,14 +813,12 @@ fun DestinationDetailScreen(
                         }
                     }
                     if (destination.hotels.isEmpty()) {
-                        item {
-                            Text(
-                                text = "No verified hotel listings yet for this destination.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(24.dp)
-                            )
-                        }
+                        Text(
+                            text = "No verified hotel listings yet for this destination.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(24.dp)
+                        )
                     }
                 }
                 3 -> { // Local Food
