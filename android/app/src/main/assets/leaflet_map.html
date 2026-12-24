@@ -58,6 +58,8 @@
     .hi-marker-icon {
       background: transparent !important;
       border: none !important;
+      box-sizing: content-box !important;
+      padding: 0 !important;
     }
     .hi-marker-pin {
       display: block;
@@ -158,12 +160,11 @@
       document.getElementById('map').style.backgroundColor = '#f1f5f9';
     }
 
-    // Force Leaflet to use 2D DOM rendering to avoid GPU context crashes on Mesa software emulation
+    // Keep CSS transforms enabled (any3d=true) so tiles scale 1:1 with pins during pinch-zoom
+    // and over-zoom past maxNativeZoom; force pure 2D translate()+scale() (ie3d=true) to stay
+    // lightweight on software WebView without GPU context crashes.
     if (L.Browser) {
-      L.Browser.any3d = false;
-      L.Browser.webkit3d = false;
-      L.Browser.gecko3d = false;
-      L.Browser.ie3d = false;
+      L.Browser.ie3d = true;
     }
 
     var map = L.map('map', {
@@ -354,7 +355,8 @@
     function makeIcon(kind, width) {
       var w = width || 32;
       var h = Math.round(w * 49 / 40);
-      var anchorY = Math.round(h * 44.5 / 49);
+      var anchorX = Math.round(w / 2);
+      var anchorY = Math.round(h * 44.0 / 49);
       var popupY = -Math.round(h * 40 / 49);
       var html = '<div class="hi-marker-pin" style="width:' + w + 'px;height:' + h + 'px;">' +
         makePinSvg(kind, w, h) +
@@ -363,7 +365,7 @@
         html: html,
         className: 'hi-marker-icon',
         iconSize: [w, h],
-        iconAnchor: [w / 2, anchorY],
+        iconAnchor: [anchorX, anchorY],
         popupAnchor: [0, popupY]
       });
     }

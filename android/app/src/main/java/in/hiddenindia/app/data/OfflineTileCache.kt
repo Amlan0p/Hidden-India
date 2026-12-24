@@ -93,28 +93,57 @@ object OfflineTileCache {
     }
 
     /**
-     * Fast offline tile set for a destination:
-     * - Full bounding box at z11..13 for seamless regional panning/zooming.
-     * - Targeted street-level z14 tiles (3×3 around center + every key place pin).
-     * Cuts tile count by ~3.4× (~551 → ~164 tiles) with zero loss of detail at pins.
+     * Fast, black-screen-free offline tile set for a destination:
+     * - z8..10 overview covering the union of osmBoundingBox + all place/food/experience pins
+     *   (+0.04° padding) so wide destinations (Kutch, Pangong, Nubra, etc.) never open blank
+     *   when fitBounds zooms out past z11.
+     * - z11..13 covering osmBoundingBox, plus 3×3 tiles at z11..12 around every pin.
+     * - z14 street-level tiles (3×3 around center + every place/food/experience pin).
+     * ~182 tiles avg vs ~551 previously (still 3× fewer tiles with full initial visibility).
      */
     fun computeOptimizedTileList(destination: Destination): List<TileCoord> {
         val bbox = destination.osmBoundingBox ?: return emptyList()
         if (bbox.size < 4) return emptyList()
 
+        val points = mutableListOf(destination.coordinates)
+        destination.places.forEach { it.coordinates?.let { c -> points.add(c) } }
+        destination.localFoods.forEach { it.coordinates?.let { c -> points.add(c) } }
+        destination.localExperiences.forEach { it.coordinates?.let { c -> points.add(c) } }
+
+        val minLat = min(bbox[0], points.minOf { it.lat })
+        val maxLat = max(bbox[2], points.maxOf { it.lat })
+        val minLng = min(bbox[1], points.minOf { it.lng })
+        val maxLng = max(bbox[3], points.maxOf { it.lng })
+        val pad = 0.04
+
         val result = linkedSetOf<TileCoord>()
+        // Wide overview zoom levels so fitBounds never lands on missing tiles
+        val overviewBox = listOf(minLat - pad, minLng - pad, maxLat + pad, maxLng + pad)
+        result.addAll(computeTileList(overviewBox, 8, 10))
+
+        // Full core bounding box at z11..13
         result.addAll(computeTileList(bbox, MIN_TILE_ZOOM, OVERVIEW_MAX_ZOOM))
 
+        // Surrounding context for any pins located outside the center osmBoundingBox
+        points.forEach { pc ->
+            for (z in 11..12) {
+                val px = lonToTileX(pc.lng, z)
+                val py = latToTileY(pc.lat, z)
+                for (dx in -1..1) {
+                    for (dy in -1..1) {
+                        result.add(TileCoord(z, px + dx, py + dy))
+                    }
+                }
+            }
+            result.add(TileCoord(MAX_TILE_ZOOM, lonToTileX(pc.lng, MAX_TILE_ZOOM), latToTileY(pc.lat, MAX_TILE_ZOOM)))
+        }
+
+        // Street-level z14 3×3 core around destination center
         val cx = lonToTileX(destination.coordinates.lng, MAX_TILE_ZOOM)
         val cy = latToTileY(destination.coordinates.lat, MAX_TILE_ZOOM)
         for (dx in -1..1) {
             for (dy in -1..1) {
                 result.add(TileCoord(MAX_TILE_ZOOM, cx + dx, cy + dy))
-            }
-        }
-        destination.places.forEach { place ->
-            place.coordinates?.let { pc ->
-                result.add(TileCoord(MAX_TILE_ZOOM, lonToTileX(pc.lng, MAX_TILE_ZOOM), latToTileY(pc.lat, MAX_TILE_ZOOM)))
             }
         }
         return result.toList()
