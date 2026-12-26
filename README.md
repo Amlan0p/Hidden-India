@@ -12,13 +12,11 @@ An AI-powered native Android travel platform to discover **167 curated offbeat d
 [![Node.js](https://img.shields.io/badge/Node.js_22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 
-[Download Latest APK](https://github.com/Amlan0p/Hidden-India/releases/latest) · [App Preview](#-app-preview) · [Features](#-key-features) · [Architecture](#-architecture) · [Local Setup](#-local-setup)
+[Download Latest APK](https://github.com/Amlan0p/Hidden-India/releases/latest) · [Screenshots](#-app-screenshots) · [Features](#-key-features) · [Architecture](#-architecture) · [Local Setup](#-local-setup)
 
 <br />
 
-<img src="docs/screenshots/app-preview.png" alt="Hidden India Android App Preview" width="100%" />
-
-<sub><em>App UI preview composed from Hidden India's exact Light & AMOLED Dark Compose palettes, bundled fonts (Playfair Display, Inter, JetBrains Mono), vector icon, and catalog photos. <a href="https://github.com/Amlan0p/Hidden-India/releases/latest">Install the APK</a> to explore live on Android.</em></sub>
+<img src="docs/screenshots/discover.png" alt="Hidden India Discover Screen" width="380" />
 
 </div>
 
@@ -27,6 +25,44 @@ An AI-powered native Android travel platform to discover **167 curated offbeat d
 ## Overview
 
 Popular travel apps repeatedly funnel visitors toward the same crowded hotspots. **Hidden India** pairs a rich **offline-ready catalog of 167 lesser-known destinations** across India with an **Express + PostgreSQL + AI backend** — helping travelers plan realistic routes, understand local culture and etiquette, translate everyday phrases, and stay safe even with patchy connectivity.
+
+---
+
+## App Screenshots
+
+### Destination Guide & Embedded Map
+<p align="center"><img src="docs/screenshots/destination-detail.png" alt="Hidden India Destination Detail" width="380" /></p>
+<p align="center"><em>Curated destination header (Bomdila, Arunachal Pradesh) with best season, daily budget, offline pack size &amp; interactive OpenStreetMap view.</em></p>
+
+<br />
+
+### Cultural Experiences
+<p align="center"><img src="docs/screenshots/experiences.png" alt="Hidden India Cultural Experiences" width="380" /></p>
+<p align="center"><em>Verified local experiences (monastery dawn chants &amp; prayers) with duration and map links.</em></p>
+
+<br />
+
+### Ask the Place — AI Travel Companion
+<p align="center"><img src="docs/screenshots/ask-ai.png" alt="Hidden India Guide AI Chat" width="380" /></p>
+<p align="center"><em>Domain-scoped India travel &amp; culinary assistant with saved chat history and safety/etiquette tips.</em></p>
+
+<br />
+
+### Local Language Assistant & TTS
+<p align="center"><img src="docs/screenshots/translator.png" alt="Hidden India Translator" width="380" /></p>
+<p align="center"><em>Translations across 17 Indian languages with native script, phonetic pronunciation, literal meaning, cultural etiquette tip &amp; audio playback.</em></p>
+
+<br />
+
+### Interactive OpenStreetMap Explorer
+<p align="center"><img src="docs/screenshots/interactive-map.png" alt="Hidden India Interactive Map" width="380" /></p>
+<p align="center"><em>Filterable Leaflet map pins for hidden places, local food spots, and cultural experiences across India.</em></p>
+
+<br />
+
+### Offline Vault
+<p align="center"><img src="docs/screenshots/offline-vault.png" alt="Hidden India Offline Vault" width="380" /></p>
+<p align="center"><em>Manage downloaded destination packs with cached map tiles, culture lexicon &amp; emergency toolkit.</em></p>
 
 ---
 
