@@ -16,7 +16,7 @@ An AI-powered native Android travel platform to discover **167 curated offbeat d
 
 <br />
 
-<img src="docs/screenshots/discover.png" alt="Hidden India Discover Screen" width="380" />
+<img src="docs/screenshots/showcase-explore.png" alt="Hidden India — Discover, Destination Guide, and Cultural Experiences" width="100%" />
 
 </div>
 
@@ -30,39 +30,15 @@ Popular travel apps repeatedly funnel visitors toward the same crowded hotspots.
 
 ## App Screenshots
 
-### Destination Guide & Embedded Map
-<p align="center"><img src="docs/screenshots/destination-detail.png" alt="Hidden India Destination Detail" width="380" /></p>
-<p align="center"><em>Curated destination header (Bomdila, Arunachal Pradesh) with best season, daily budget, offline pack size &amp; interactive OpenStreetMap view.</em></p>
+### AI Companion, Translator & Interactive Map
+<img src="docs/screenshots/showcase-ai-map.png" alt="Hidden India — Ask AI Companion, Translator & TTS, and Interactive Map" width="100%" />
+<p align="center"><em>Domain-scoped India travel AI · 17-language translator with phonetics, etiquette &amp; TTS · Filterable OpenStreetMap pins.</em></p>
 
 <br />
 
-### Cultural Experiences
-<p align="center"><img src="docs/screenshots/experiences.png" alt="Hidden India Cultural Experiences" width="380" /></p>
-<p align="center"><em>Verified local experiences (monastery dawn chants &amp; prayers) with duration and map links.</em></p>
-
-<br />
-
-### Ask the Place — AI Travel Companion
-<p align="center"><img src="docs/screenshots/ask-ai.png" alt="Hidden India Guide AI Chat" width="380" /></p>
-<p align="center"><em>Domain-scoped India travel &amp; culinary assistant with saved chat history and safety/etiquette tips.</em></p>
-
-<br />
-
-### Local Language Assistant & TTS
-<p align="center"><img src="docs/screenshots/translator.png" alt="Hidden India Translator" width="380" /></p>
-<p align="center"><em>Translations across 17 Indian languages with native script, phonetic pronunciation, literal meaning, cultural etiquette tip &amp; audio playback.</em></p>
-
-<br />
-
-### Interactive OpenStreetMap Explorer
-<p align="center"><img src="docs/screenshots/interactive-map.png" alt="Hidden India Interactive Map" width="380" /></p>
-<p align="center"><em>Filterable Leaflet map pins for hidden places, local food spots, and cultural experiences across India.</em></p>
-
-<br />
-
-### Offline Vault
-<p align="center"><img src="docs/screenshots/offline-vault.png" alt="Hidden India Offline Vault" width="380" /></p>
-<p align="center"><em>Manage downloaded destination packs with cached map tiles, culture lexicon &amp; emergency toolkit.</em></p>
+### Offline Vault & Emergency SOS
+<img src="docs/screenshots/showcase-offline-sos.png" alt="Hidden India — Offline Vault and Emergency SOS" width="100%" />
+<p align="center"><em>Downloaded offline destination packs with cached map tiles · Verified nearby hospital &amp; police responders with one-tap call &amp; directions.</em></p>
 
 ---
 
@@ -226,7 +202,6 @@ Hidden-India/
 
 Built by **Amlan Kar** — B.Tech CSE Student, Narula Institute of Technology
 
-[![Portfolio](https://img.shields.io/badge/Portfolio-amlan0p.github.io-6D28D9?style=flat-square&logo=googlechrome&logoColor=white)](https://amlan0p.github.io/Portfolio/)
 [![GitHub](https://img.shields.io/badge/GitHub-Amlan0p-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/Amlan0p)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Amlan_Kar-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/amlan-kar-961b7b43b)
 [![Email](https://img.shields.io/badge/Email-amlankar00%40gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:amlankar00@gmail.com)
