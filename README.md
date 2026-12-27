@@ -16,7 +16,7 @@ An AI-powered native Android travel platform to discover **167 curated offbeat d
 
 <br />
 
-<img src="docs/screenshots/showcase-explore.png" alt="Hidden India — Discover, Destination Guide, and Cultural Experiences" width="100%" />
+<img src="docs/screenshots/showcase-explore.png" alt="Hidden India — Welcome, Discover, and Cultural Experiences" width="100%" />
 
 </div>
 
@@ -30,15 +30,15 @@ Popular travel apps repeatedly funnel visitors toward the same crowded hotspots.
 
 ## App Screenshots
 
-### AI Companion, Translator & Interactive Map
-<img src="docs/screenshots/showcase-ai-map.png" alt="Hidden India — Ask AI Companion, Translator & TTS, and Interactive Map" width="100%" />
-<p align="center"><em>Domain-scoped India travel AI · 17-language translator with phonetics, etiquette &amp; TTS · Filterable OpenStreetMap pins.</em></p>
+### AI Trip Planner, Companion & Translator
+<img src="docs/screenshots/showcase-ai-plan.png" alt="Hidden India — AI Trip Planner, Ask AI Companion, and Translator & TTS" width="100%" />
+<p align="center"><em>Haversine-grounded multi-day trip planner · Domain-scoped India travel AI · 17-language translator with phonetics, etiquette &amp; TTS.</em></p>
 
 <br />
 
-### Offline Vault & Emergency SOS
-<img src="docs/screenshots/showcase-offline-sos.png" alt="Hidden India — Offline Vault and Emergency SOS" width="100%" />
-<p align="center"><em>Downloaded offline destination packs with cached map tiles · Verified nearby hospital &amp; police responders with one-tap call &amp; directions.</em></p>
+### Interactive Map, Local Food & Emergency SOS
+<img src="docs/screenshots/showcase-map-sos.png" alt="Hidden India — Interactive Map, Local Food, and Emergency SOS" width="100%" />
+<p align="center"><em>Filterable OpenStreetMap pins · Curated regional dishes &amp; tiffin spots · Verified nearby hospital &amp; police responders with 112 / 108 / 1363 SOS.</em></p>
 
 ---
 
