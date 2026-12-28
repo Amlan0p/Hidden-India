@@ -961,10 +961,11 @@ private fun LoadMoreDestinationsButton(
         }
         Text(
             text = remainingLabel,
-            fontFamily = PlayfairDisplay,
+            fontFamily = Inter,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
             lineHeight = 16.sp,
+            letterSpacing = 0.1.sp,
             color = subtitleColor,
             maxLines = 1
         )
