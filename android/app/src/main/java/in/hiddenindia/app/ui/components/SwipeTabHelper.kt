@@ -120,23 +120,24 @@ fun SwipeTabAnimatedContent(
         modifier = modifier,
         transitionSpec = {
             val forward = targetState > initialState
+            val smoothEase = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
             val enter = slideInHorizontally(
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 210, easing = smoothEase),
                 initialOffsetX = { fullWidth ->
-                    val offset = (fullWidth * 0.55f).toInt().coerceAtLeast(1)
+                    val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
                     if (forward) offset else -offset
                 }
             ) + fadeIn(
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 170, easing = smoothEase)
             )
             val exit = androidx.compose.animation.slideOutHorizontally(
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 190, easing = smoothEase),
                 targetOffsetX = { fullWidth ->
-                    val offset = (fullWidth * 0.30f).toInt().coerceAtLeast(1)
+                    val offset = (fullWidth * 0.16f).toInt().coerceAtLeast(1)
                     if (forward) -offset else offset
                 }
             ) + fadeOut(
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 130, easing = smoothEase)
             )
             (enter togetherWith exit).using(SizeTransform(clip = false))
         },

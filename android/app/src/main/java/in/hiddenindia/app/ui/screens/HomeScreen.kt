@@ -461,13 +461,13 @@ fun HomeScreen(
                             val active = pagerState.currentPage == index
                             val dotWidth by animateDpAsState(
                                 targetValue = if (active) 22.dp else 6.dp,
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                                 label = "carousel_dot_w_$index"
                             )
                             val dotColor by animateColorAsState(
                                 targetValue = if (active) Color(0xFF7B93FF)
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                animationSpec = tween(durationMillis = 240),
+                                animationSpec = tween(durationMillis = 170),
                                 label = "carousel_dot_c_$index"
                             )
                             Box(

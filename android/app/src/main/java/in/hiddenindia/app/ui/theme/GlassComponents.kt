@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -375,6 +376,7 @@ class RubberSegmentState internal constructor(
     internal var animJob: Job? = null
     internal var lastDragTarget: Int? = null
     internal var prevIndex: Int = 0
+    internal val clipPath: Path = Path()
 }
 
 @Composable
@@ -397,7 +399,7 @@ fun rememberRubberSegmentState(
     val squashPx = with(density) { squashDp.toPx() }
     val slopPx = with(density) { 10.dp.toPx() }
     val flickVelocityPx = with(density) { 110.dp.toPx() }
-    val maxVelocityPx = with(density) { 2000.dp.toPx() }
+    val maxVelocityPx = with(density) { 2400.dp.toPx() }
 
     val state = remember(slotCount, slotWidthPx, squashPx, stretchFactor) {
         RubberSegmentState(
@@ -423,7 +425,7 @@ fun rememberRubberSegmentState(
         state.prevIndex = safeIndex
     }
 
-    // Trigger 2-phase rubber stretch -> squash landing whenever selectedIndex changes externally/by tap.
+    // Trigger snappy 2-phase rubber stretch -> squash landing whenever selectedIndex changes externally/by tap.
     LaunchedEffect(safeIndex, slotWidthPx, slotCount) {
         if (slotWidthPx <= 0f || slotCount <= 0) return@LaunchedEffect
         if (state.lastDragTarget == safeIndex) {
@@ -464,41 +466,42 @@ internal fun RubberSegmentState.launchRubberTransition(
     val movingRight = bL >= aL
     val dir = if (movingRight) 1f else -1f
 
+    // Fast, silky 120Hz-tuned rubber springs (snappy response with subtle arrival squash).
     val uiSpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 420f
+        stiffness = 820f
     )
     val momentumSpring = spring<Float>(
-        dampingRatio = 0.72f,
-        stiffness = 260f
+        dampingRatio = 0.78f,
+        stiffness = 560f
     )
     val relaxSpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 950f
+        stiffness = 1500f
     )
 
     animJob = scope.launch {
         var phase1LeftVel = 0f
         var phase1RightVel = 0f
         if (!momentum) {
-            // Phase 1: Dilation / stretch across the gap between old and new slot.
+            // Phase 1: Quick dilation / stretch across the gap between old and new slot.
             val dist = abs(clampedTo - from).coerceAtLeast(1)
             val u = (stretchFactor / sqrt(dist.toFloat())).coerceIn(0f, 1f)
             val dilateL = bL + (minOf(aL, bL) - bL) * u
             val dilateR = bR + (maxOf(aR, bR) - bR) * u
 
-            val dLeft = launch { leftPx.animateTo(dilateL, tween(190, easing = RubberEaseOut)) }
-            val dRight = launch { rightPx.animateTo(dilateR, tween(190, easing = RubberEaseOut)) }
+            val dLeft = launch { leftPx.animateTo(dilateL, tween(110, easing = RubberEaseOut)) }
+            val dRight = launch { rightPx.animateTo(dilateR, tween(110, easing = RubberEaseOut)) }
 
-            // Overlap handoff at 105ms just like ReactBits HANDOFF = 0.105s.
-            delay(105L)
+            // Fast overlap handoff at 58ms with live velocity preserved.
+            delay(58L)
             phase1LeftVel = leftPx.velocity
             phase1RightVel = rightPx.velocity
             dLeft.cancel()
             dRight.cancel()
         }
 
-        // Phase 2: Leading edge springs to target, trailing edge squashes past edge then relaxes.
+        // Phase 2: Leading edge snaps home, trailing edge squashes past edge then relaxes cleanly.
         val leadVel = if (momentum) {
             initialVelocity.coerceIn(-maxVelocityPx, maxVelocityPx)
         } else {
@@ -538,7 +541,7 @@ internal fun RubberSegmentState.launchRubberTransition(
 
 /**
  * Masks an overlay layer strictly to the rubber pill bounds `[leftPx, rightPx]`
- * so active text/icons invert cleanly with zero stretching or distortion.
+ * so active text/icons invert cleanly with zero stretching, distortion, or per-frame allocation.
  */
 fun Modifier.rubberSegmentClip(
     state: RubberSegmentState,
@@ -553,10 +556,11 @@ fun Modifier.rubberSegmentClip(
     val w = (r - l).coerceAtLeast(0f)
     val h = (b - t).coerceAtLeast(0f)
     val cr = cornerRadiusPx.coerceAtMost(w / 2f).coerceAtMost(h / 2f)
-    val path = Path().apply {
-        addRoundRect(RoundRect(left = l, top = t, right = r, bottom = b, cornerRadius = CornerRadius(cr, cr)))
-    }
-    clipPath(path) {
+    state.clipPath.reset()
+    state.clipPath.addRoundRect(
+        RoundRect(left = l, top = t, right = r, bottom = b, cornerRadius = CornerRadius(cr, cr))
+    )
+    clipPath(state.clipPath) {
         this@drawWithContent.drawContent()
     }
 }
@@ -579,17 +583,18 @@ fun Modifier.rubberSegmentInverseClip(
     val w = (r - l).coerceAtLeast(0f)
     val h = (b - t).coerceAtLeast(0f)
     val cr = cornerRadiusPx.coerceAtMost(w / 2f).coerceAtMost(h / 2f)
-    val path = Path().apply {
-        addRoundRect(RoundRect(left = l, top = t, right = r, bottom = b, cornerRadius = CornerRadius(cr, cr)))
-    }
-    clipPath(path, clipOp = ClipOp.Difference) {
+    state.clipPath.reset()
+    state.clipPath.addRoundRect(
+        RoundRect(left = l, top = t, right = r, bottom = b, cornerRadius = CornerRadius(cr, cr))
+    )
+    clipPath(state.clipPath, clipOp = ClipOp.Difference) {
         this@drawWithContent.drawContent()
     }
 }
 
 /**
  * Composable-scoped drag modifier that safely launches momentum landing coroutines
- * and feeds exact pointer velocity into the Rubber Segment physics.
+ * and feeds exact pointer velocity into the Rubber Segment physics with zero frame lag.
  */
 @Composable
 fun Modifier.rememberRubberSegmentDrag(
@@ -638,7 +643,7 @@ fun Modifier.rememberRubberSegmentDrag(
                     }
                     else -> rawLeft to (rawLeft + w)
                 }
-                scope.launch {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     state.leftPx.snapTo(nextL)
                     state.rightPx.snapTo(nextR)
                 }
@@ -695,7 +700,7 @@ fun GlassSegmentedTabs(
 ) {
     if (tabs.isEmpty()) return
     val density = LocalDensity.current
-    val pillBrush = accentGradientBrush()
+    val pillBrush = remember { accentGradientBrush() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -722,7 +727,7 @@ fun GlassSegmentedTabs(
                     onSelect = onSelect
                 )
         ) {
-            // Layer 1: Base interactive track with muted labels + 0.96 press feedback
+            // Layer 1: Base interactive track with muted labels + crisp 0.96 press feedback
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
@@ -733,7 +738,7 @@ fun GlassSegmentedTabs(
                     val pressed by interactionSource.collectIsPressedAsState()
                     val pressScale by animateFloatAsState(
                         targetValue = if (pressed && !selected) 0.96f else 1f,
-                        animationSpec = tween(durationMillis = 160, easing = RubberEaseOut),
+                        animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
                         label = "seg_press_$index"
                     )
                     Box(
@@ -939,8 +944,8 @@ fun LatticeDots(
             val drawSize = cellPx * scale
             if (glow && k > 0.05f) {
                 drawCircle(
-                    color = glowColor.copy(alpha = 0.34f * k),
-                    radius = radius * 2.15f,
+                    color = glowColor.copy(alpha = 0.22f * k),
+                    radius = radius * 1.48f,
                     center = Offset(cx, cy)
                 )
             }
@@ -963,7 +968,7 @@ fun LatticeDots(
 }
 
 /**
- * Full ReactBits Lattice Loader row: orbiting 3x3 lattice grid + label + tabular stopwatch chip.
+ * Full ReactBits Lattice Loader row: compact orbiting 3x3 lattice grid + label + tabular stopwatch chip.
  */
 @Composable
 fun LatticeLoader(
@@ -971,8 +976,8 @@ fun LatticeLoader(
     modifier: Modifier = Modifier,
     color: Color = Color(0xFFB7C8FF),
     labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    cellSize: Dp = 5.5.dp,
-    gap: Dp = 2.dp,
+    cellSize: Dp = 3.2.dp,
+    gap: Dp = 1.5.dp,
     glow: Boolean = true,
     showTimer: Boolean = true
 ) {
@@ -995,7 +1000,7 @@ fun LatticeLoader(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         LatticeDots(
             color = color,
@@ -1008,21 +1013,21 @@ fun LatticeLoader(
             text = label,
             fontFamily = Inter,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.5.sp,
-            letterSpacing = (-0.2).sp,
+            fontSize = 12.5.sp,
+            letterSpacing = (-0.15).sp,
             color = labelColor
         )
         if (showTimer) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(labelColor.copy(alpha = 0.09f))
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = timerText,
                     fontFamily = JetBrainsMono,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = labelColor.copy(alpha = 0.78f),
                     maxLines = 1
                 )

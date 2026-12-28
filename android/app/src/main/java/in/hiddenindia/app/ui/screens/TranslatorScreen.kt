@@ -150,8 +150,8 @@ fun TranslatorScreen(
     val swapRotation by animateFloatAsState(
         targetValue = swapTurns * 180f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "swap_rotation"
     )
@@ -658,8 +658,8 @@ fun TranslatorScreen(
             // ---- Elevated Translation Result Glass Card ----
             AnimatedVisibility(
                 visible = result != null,
-                enter = fadeIn(tween(260)) + expandVertically(tween(280)),
-                exit = fadeOut(tween(160)) + shrinkVertically(tween(180))
+                enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
             ) {
                 val translation = result ?: return@AnimatedVisibility
                 val resShape = RoundedCornerShape(26.dp)

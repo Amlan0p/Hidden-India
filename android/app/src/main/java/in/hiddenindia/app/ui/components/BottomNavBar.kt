@@ -112,24 +112,28 @@ fun AppBottomNavigation(
             (screen == Screen.AskAi && baseRoute == "chat")
     }
 
-    val dockShape = RoundedCornerShape(26.dp)
-    val dockBg = if (isDark) {
-        Brush.verticalGradient(
-            listOf(Color(0xEE101424), Color(0xF5070912))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xFAFFFFFF), Color(0xF2EEF2FE))
-        )
+    val dockShape = remember { RoundedCornerShape(26.dp) }
+    val dockBg = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(Color(0xEE101424), Color(0xF5070912))
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color(0xFAFFFFFF), Color(0xF2EEF2FE))
+            )
+        }
     }
-    val dockBorder = if (isDark) {
-        Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.22f), Color(0xFF7B93FF).copy(alpha = 0.12f))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color.White, Color(0xFF6B82D6).copy(alpha = 0.22f))
-        )
+    val dockBorder = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color(0xFF7B93FF).copy(alpha = 0.12f))
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color.White, Color(0xFF6B82D6).copy(alpha = 0.22f))
+            )
+        }
     }
     val thumbBrush = remember(isDark) {
         Brush.verticalGradient(
@@ -145,22 +149,24 @@ fun AppBottomNavigation(
     val thumbBorderColor = if (isDark) GlassPeriwinkle.copy(alpha = 0.44f) else GlassBlue.copy(alpha = 0.32f)
 
     // Smooth progressive fade curtain behind the floating dock
-    val progressiveCurtain = if (isDark) {
-        Brush.verticalGradient(
-            0.00f to Color.Transparent,
-            0.28f to Color(0x28020308),
-            0.58f to Color(0x78020308),
-            0.82f to Color(0xCC000000),
-            1.00f to Color(0xF5000000)
-        )
-    } else {
-        Brush.verticalGradient(
-            0.00f to Color.Transparent,
-            0.30f to Color(0x2EEDF1FC),
-            0.60f to Color(0x80EDF1FC),
-            0.85f to Color(0xD8EDF1FC),
-            1.00f to Color(0xF5EDF1FC)
-        )
+    val progressiveCurtain = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                0.00f to Color.Transparent,
+                0.28f to Color(0x28020308),
+                0.58f to Color(0x78020308),
+                0.82f to Color(0xCC000000),
+                1.00f to Color(0xF5000000)
+            )
+        } else {
+            Brush.verticalGradient(
+                0.00f to Color.Transparent,
+                0.30f to Color(0x2EEDF1FC),
+                0.60f to Color(0x80EDF1FC),
+                0.85f to Color(0xD8EDF1FC),
+                1.00f to Color(0xF5EDF1FC)
+            )
+        }
     }
 
     val idleColor = if (isDark) Color(0xFF838EB2) else Color(0xFF647094)
@@ -247,7 +253,7 @@ fun AppBottomNavigation(
                             val pressed by interactionSource.collectIsPressedAsState()
                             val pressScale by animateFloatAsState(
                                 targetValue = if (pressed && !isSelected) 0.96f else 1f,
-                                animationSpec = tween(durationMillis = 160, easing = RubberEaseOut),
+                                animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
                                 label = "nav_press_${screen.route}"
                             )
 

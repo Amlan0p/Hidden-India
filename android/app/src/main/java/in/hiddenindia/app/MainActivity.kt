@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -390,47 +391,51 @@ fun AppNavigationHost(
                 modifier = Modifier.padding(bottom = if (hideBottomBar || !padBottomForDock) 0.dp else innerPadding.calculateBottomPadding()),
                 enterTransition = {
                     val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
+                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideInHorizontally(
-                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 220, easing = ease),
                         initialOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.65f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
                             if (forward) offset else -offset
                         }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+                    ) + fadeIn(animationSpec = tween(durationMillis = 170, easing = ease))
                 },
                 exitTransition = {
                     val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
+                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 200, easing = ease),
                         targetOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.35f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.18f).toInt().coerceAtLeast(1)
                             if (forward) -offset else offset
                         }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                    ) + fadeOut(animationSpec = tween(durationMillis = 140, easing = ease))
                 },
                 popEnterTransition = {
                     val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
                     val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
                     val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
+                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideInHorizontally(
-                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 220, easing = ease),
                         initialOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.65f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
                             if (forward) offset else -offset
                         }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+                    ) + fadeIn(animationSpec = tween(durationMillis = 170, easing = ease))
                 },
                 popExitTransition = {
                     val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
                     val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
                     val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
+                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 200, easing = ease),
                         targetOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.35f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.18f).toInt().coerceAtLeast(1)
                             if (forward) -offset else offset
                         }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                    ) + fadeOut(animationSpec = tween(durationMillis = 140, easing = ease))
                 }
             ) {
                 composable(Screen.Discover.route) {

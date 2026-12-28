@@ -278,15 +278,15 @@ fun AskPlaceScreen(
                         Box(
                             modifier = Modifier
                                 .glassShape(shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp), elevated = true, isDark = isDark)
-                                .padding(horizontal = 15.dp, vertical = 12.dp)
+                                .padding(horizontal = 13.dp, vertical = 9.dp)
                                 .testTag("chat_typing_indicator")
                         ) {
                             LatticeLoader(
                                 label = "Thinking",
                                 color = if (isDark) GlassPeriwinkle else GlassBlue,
                                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                cellSize = 5.dp,
-                                gap = 2.dp,
+                                cellSize = 3.2.dp,
+                                gap = 1.5.dp,
                                 glow = true,
                                 showTimer = true
                             )
@@ -614,8 +614,8 @@ fun AskPlaceScreen(
                         if (isLoading) {
                             LatticeDots(
                                 color = Color.White,
-                                cellSize = 3.5.dp,
-                                gap = 1.5.dp,
+                                cellSize = 2.5.dp,
+                                gap = 1.2.dp,
                                 idleOpacity = 0.25f,
                                 glow = false
                             )
