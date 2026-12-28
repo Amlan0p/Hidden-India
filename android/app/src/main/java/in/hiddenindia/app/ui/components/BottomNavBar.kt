@@ -1,15 +1,12 @@
 package `in`.hiddenindia.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,11 +43,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,7 +63,11 @@ import `in`.hiddenindia.app.ui.theme.GlassPeriwinkle
 import `in`.hiddenindia.app.ui.theme.GlassViolet
 import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
-import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.RubberEaseOut
+import `in`.hiddenindia.app.ui.theme.rememberRubberSegmentDrag
+import `in`.hiddenindia.app.ui.theme.rememberRubberSegmentState
+import `in`.hiddenindia.app.ui.theme.rubberSegmentClip
+import `in`.hiddenindia.app.ui.theme.rubberSegmentInverseClip
 
 // Reuses the exact original Hidden India icons, labels, and tab order.
 sealed class Screen(val route: String, val title: String, val selectedIcon: ImageVector, val unselectedIcon: ImageVector) {
@@ -84,10 +89,11 @@ private val NavItems = listOf(
 )
 
 /**
- * Refined floating smoked-glass dock:
- * - Clean rounded rectangle capsule (26.dp) with comfortable breathing room for all 6 tabs
- * - Replaces the oversized glowing circle with a slim translucent indigo->violet pill
- *   and subtle top glowing accent bar that slides smoothly between tabs
+ * Refined floating smoked-glass dock with ReactBits Rubber Segment physics:
+ * - Clean rounded rectangle capsule (26.dp, 72.dp tall) with comfortable room for all 6 tabs
+ * - Independent leading/trailing elastic pill edges that stretch across gaps and squash on arrival
+ * - Masked active icon/label layer so icons light up cleanly inside the pill without distortion
+ * - Supports horizontal pill scrubbing with hyperbolic edge rubber-banding and momentum flick
  * - Preserves progressive atmospheric fade/blur curtain behind the dock and original icons/labels
  */
 @Composable
@@ -97,6 +103,7 @@ fun AppBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalHiddenIndiaIsDark.current
+    val density = LocalDensity.current
     val baseRoute = currentRoute.substringBefore("?").substringBefore("/")
 
     val selectedIndex = NavItems.indexOfFirst { screen ->
@@ -124,6 +131,18 @@ fun AppBottomNavigation(
             listOf(Color.White, Color(0xFF6B82D6).copy(alpha = 0.22f))
         )
     }
+    val thumbBrush = remember(isDark) {
+        Brush.verticalGradient(
+            if (isDark) listOf(
+                GlassBlue.copy(alpha = 0.26f),
+                GlassViolet.copy(alpha = 0.18f)
+            ) else listOf(
+                GlassBlue.copy(alpha = 0.18f),
+                GlassViolet.copy(alpha = 0.11f)
+            )
+        )
+    }
+    val thumbBorderColor = if (isDark) GlassPeriwinkle.copy(alpha = 0.44f) else GlassBlue.copy(alpha = 0.32f)
 
     // Smooth progressive fade curtain behind the floating dock
     val progressiveCurtain = if (isDark) {
@@ -143,6 +162,10 @@ fun AppBottomNavigation(
             1.00f to Color(0xF5EDF1FC)
         )
     }
+
+    val idleColor = if (isDark) Color(0xFF838EB2) else Color(0xFF647094)
+    val activeIconColor = if (isDark) Color(0xFFB7C8FF) else GlassBlue
+    val activeLabelColor = if (isDark) Color.White else GlassBlue
 
     Box(
         modifier = modifier
@@ -179,112 +202,164 @@ fun AppBottomNavigation(
                     .border(1.dp, dockBorder, dockShape)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                val itemWidth = maxWidth / NavItems.size
+                val itemWidthPx = with(density) { (maxWidth / NavItems.size).toPx() }
+                val thumbRadiusPx = with(density) { 20.dp.toPx() }
+                val insetHPx = with(density) { 2.dp.toPx() }
+                val insetVPx = with(density) { 1.dp.toPx() }
+                val borderStrokePx = with(density) { 0.8.dp.toPx() }
 
-                // Slim spring-animated translucent selection pill
-                if (selectedIndex >= 0) {
-                    val indicatorOffset by animateDpAsState(
-                        targetValue = itemWidth * selectedIndex,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "nav_pill_offset"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(itemWidth)
-                            .fillMaxHeight()
-                            .padding(horizontal = 2.dp, vertical = 1.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    if (isDark) listOf(
-                                        GlassBlue.copy(alpha = 0.24f),
-                                        GlassViolet.copy(alpha = 0.16f)
-                                    ) else listOf(
-                                        GlassBlue.copy(alpha = 0.16f),
-                                        GlassViolet.copy(alpha = 0.10f)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = 0.8.dp,
-                                color = if (isDark) GlassPeriwinkle.copy(alpha = 0.42f) else GlassBlue.copy(alpha = 0.30f),
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                    )
-                }
+                val rubberState = rememberRubberSegmentState(
+                    slotCount = NavItems.size,
+                    selectedIndex = selectedIndex.coerceAtLeast(0),
+                    slotWidthPx = itemWidthPx,
+                    squashDp = 4.dp,
+                    stretchFactor = 1.0f
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .rememberRubberSegmentDrag(
+                            state = rubberState,
+                            selectedIndex = selectedIndex.coerceAtLeast(0),
+                            enabled = selectedIndex >= 0,
+                            onSelect = { target -> onNavigate(NavItems[target].route) }
+                        )
                 ) {
-                    NavItems.forEachIndexed { index, screen ->
-                        val isSelected = index == selectedIndex
-                        val scale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.12f else 0.94f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
+                    // Layer 1: Base interactive track with outlined icons + 0.96 press feedback
+                    // Inverse-clipped outside the translucent rubber pill so idle/active layers never ghost
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .rubberSegmentInverseClip(
+                                state = rubberState,
+                                cornerRadiusPx = thumbRadiusPx,
+                                insetHorizontalPx = insetHPx,
+                                insetVerticalPx = insetVPx,
+                                active = selectedIndex >= 0
                             ),
-                            label = "nav_icon_scale_${screen.route}"
-                        )
-                        val iconTint by animateColorAsState(
-                            targetValue = when {
-                                isSelected && isDark -> Color(0xFFB7C8FF)
-                                isSelected -> GlassBlue
-                                isDark -> Color(0xFF838EB2)
-                                else -> Color(0xFF647094)
-                            },
-                            animationSpec = tween(durationMillis = 160),
-                            label = "nav_icon_tint_${screen.route}"
-                        )
-                        val labelTint by animateColorAsState(
-                            targetValue = when {
-                                isSelected && isDark -> Color.White
-                                isSelected -> GlassBlue
-                                isDark -> Color(0xFF838EB2)
-                                else -> Color(0xFF647094)
-                            },
-                            animationSpec = tween(durationMillis = 160),
-                            label = "nav_label_tint_${screen.route}"
-                        )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        NavItems.forEachIndexed { index, screen ->
+                            val isSelected = index == selectedIndex
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val pressed by interactionSource.collectIsPressedAsState()
+                            val pressScale by animateFloatAsState(
+                                targetValue = if (pressed && !isSelected) 0.96f else 1f,
+                                animationSpec = tween(durationMillis = 160, easing = RubberEaseOut),
+                                label = "nav_press_${screen.route}"
+                            )
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { onNavigate(screen.route) }
-                                )
-                                .testTag("nav_item_${screen.route}"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) screen.selectedIcon else screen.unselectedIcon,
-                                contentDescription = screen.title,
-                                tint = iconTint,
+                            Column(
                                 modifier = Modifier
-                                    .size(21.dp)
-                                    .scale(scale)
-                            )
-                            Text(
-                                text = screen.title,
-                                fontFamily = Inter,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                letterSpacing = 0.05.sp,
-                                color = labelTint,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null,
+                                        onClick = { onNavigate(screen.route) }
+                                    )
+                                    .graphicsLayer {
+                                        scaleX = pressScale
+                                        scaleY = pressScale
+                                    }
+                                    .testTag("nav_item_${screen.route}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = screen.unselectedIcon,
+                                    contentDescription = screen.title,
+                                    tint = idleColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Text(
+                                    text = screen.title,
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    letterSpacing = 0.05.sp,
+                                    color = idleColor,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Layer 2: Rubber-stretched glass pill + crisp specular border + masked filled icons
+                    if (selectedIndex >= 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawBehind {
+                                    val l = (rubberState.leftPx.value + insetHPx).coerceIn(0f, size.width)
+                                    val r = (rubberState.rightPx.value - insetHPx).coerceIn(l, size.width)
+                                    val t = insetVPx.coerceIn(0f, size.height)
+                                    val b = (size.height - insetVPx).coerceIn(t, size.height)
+                                    val w = (r - l).coerceAtLeast(0f)
+                                    val h = (b - t).coerceAtLeast(0f)
+                                    val cr = thumbRadiusPx.coerceAtMost(w / 2f).coerceAtMost(h / 2f)
+                                    drawRoundRect(
+                                        brush = thumbBrush,
+                                        topLeft = Offset(l, t),
+                                        size = Size(w, h),
+                                        cornerRadius = CornerRadius(cr, cr)
+                                    )
+                                    drawRoundRect(
+                                        color = thumbBorderColor,
+                                        topLeft = Offset(l, t),
+                                        size = Size(w, h),
+                                        cornerRadius = CornerRadius(cr, cr),
+                                        style = Stroke(width = borderStrokePx)
+                                    )
+                                }
+                                .rubberSegmentClip(
+                                    state = rubberState,
+                                    cornerRadiusPx = thumbRadiusPx,
+                                    insetHorizontalPx = insetHPx,
+                                    insetVerticalPx = insetVPx
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                NavItems.forEach { screen ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = screen.selectedIcon,
+                                            contentDescription = null,
+                                            tint = activeIconColor,
+                                            modifier = Modifier
+                                                .size(21.dp)
+                                                .graphicsLayer {
+                                                    scaleX = 1.08f
+                                                    scaleY = 1.08f
+                                                }
+                                        )
+                                        Text(
+                                            text = screen.title,
+                                            fontFamily = Inter,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            letterSpacing = 0.05.sp,
+                                            color = activeLabelColor,
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

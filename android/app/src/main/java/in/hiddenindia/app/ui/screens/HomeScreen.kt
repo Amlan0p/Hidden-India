@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -758,7 +759,8 @@ fun HomeScreen(
 }
 
 /**
- * Custom-drawn vector waving hand icon (zero emoji!) that gently pivots from the wrist.
+ * Custom-drawn vector waving hand icon (zero emoji!) with its wrist bolted to a fixed spot,
+ * swinging smoothly from standing upright (0°) to flat right (90°).
  */
 @Composable
 private fun WavingHandIcon(modifier: Modifier = Modifier) {
@@ -767,7 +769,7 @@ private fun WavingHandIcon(modifier: Modifier = Modifier) {
         initialValue = 0f,
         targetValue = 90f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 720, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 580, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "hand_wave_angle"
@@ -777,11 +779,12 @@ private fun WavingHandIcon(modifier: Modifier = Modifier) {
     )
 
     Canvas(
-        modifier = modifier.graphicsLayer {
-            transformOrigin = TransformOrigin(0.46f, 0.54f)
-            rotationZ = waveAngle
-            translationY = (-1.5f - (waveAngle / 90f) * 1.2f).dp.toPx()
-        }
+        modifier = modifier
+            .offset(y = (-4).dp)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.49f, 0.90f)
+                rotationZ = waveAngle
+            }
     ) {
         val w = size.width
         val h = size.height

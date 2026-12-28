@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,9 +77,12 @@ import `in`.hiddenindia.app.data.LocalConversation
 import `in`.hiddenindia.app.data.MessageSender
 import `in`.hiddenindia.app.ui.theme.GlassBlue
 import `in`.hiddenindia.app.ui.theme.GlassIconCircle
+import `in`.hiddenindia.app.ui.theme.GlassPeriwinkle
 import `in`.hiddenindia.app.ui.theme.GlassViolet
 import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.LatticeDots
+import `in`.hiddenindia.app.ui.theme.LatticeLoader
 import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.accentDiagonalBrush
 import `in`.hiddenindia.app.ui.theme.accentGradientBrush
@@ -271,16 +273,21 @@ fun AskPlaceScreen(
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         }
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .glassShape(shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp), elevated = true, isDark = isDark)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .testTag("chat_typing_indicator"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 15.dp, vertical = 12.dp)
+                                .testTag("chat_typing_indicator")
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.tertiary)
-                            Text("Thinking…", fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            LatticeLoader(
+                                label = "Thinking",
+                                color = if (isDark) GlassPeriwinkle else GlassBlue,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                cellSize = 5.dp,
+                                gap = 2.dp,
+                                glow = true,
+                                showTimer = true
+                            )
                         }
                     }
                 }
@@ -603,7 +610,13 @@ fun AskPlaceScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            LatticeDots(
+                                color = Color.White,
+                                cellSize = 3.5.dp,
+                                gap = 1.5.dp,
+                                idleOpacity = 0.25f,
+                                glow = false
+                            )
                         } else {
                             Icon(
                                 Icons.Filled.Send,
