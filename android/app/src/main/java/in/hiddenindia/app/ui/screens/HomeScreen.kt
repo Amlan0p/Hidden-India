@@ -759,7 +759,7 @@ fun HomeScreen(
 
             if (hasMore) {
                 item {
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp)) {
                         LoadMoreDestinationsButton(
                             remainingCount = filteredDestinations.size - visibleLimit,
                             isDark = isDark,
@@ -852,8 +852,9 @@ private fun AnimatedGradientGreeting(
 }
 
 /**
- * Squircle "Load More Destinations" button keeping the exact original app gradient colors
- * (`accentGradientBrush()` + white ink), two-line dimensions, and custom vector sparkle/arrow icons.
+ * Squircle "Load More Destinations" button matching AppBottomNavigation dimensions
+ * (72.dp tall, 26.dp corner radius, 14.dp outer horizontal margin) while preserving
+ * the original app gradient colors (`accentGradientBrush()` + white ink) and vector icons.
  */
 @Composable
 private fun LoadMoreDestinationsButton(
@@ -862,7 +863,7 @@ private fun LoadMoreDestinationsButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember { RoundedCornerShape(22.dp) }
+    val shape = remember { RoundedCornerShape(26.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -886,6 +887,7 @@ private fun LoadMoreDestinationsButton(
 
     Column(
         modifier = modifier
+            .height(72.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -898,16 +900,16 @@ private fun LoadMoreDestinationsButton(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Custom outlined 4-point sparkle icon with accent dot (zero emoji)
-            Canvas(modifier = Modifier.size(19.dp)) {
+            Canvas(modifier = Modifier.size(16.dp)) {
                 val w = size.width
                 val h = size.height
                 val star = Path().apply {
@@ -931,14 +933,14 @@ private fun LoadMoreDestinationsButton(
                 text = "Load More Destinations",
                 fontFamily = PlayfairDisplay,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             // Custom sleek downward arrow vector icon
-            Canvas(modifier = Modifier.size(16.dp)) {
+            Canvas(modifier = Modifier.size(14.dp)) {
                 val w = size.width
                 val h = size.height
                 val stroke = Stroke(width = w * 0.125f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -961,8 +963,8 @@ private fun LoadMoreDestinationsButton(
             text = remainingLabel,
             fontFamily = PlayfairDisplay,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.5.sp,
-            lineHeight = 17.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = subtitleColor,
             maxLines = 1
         )
