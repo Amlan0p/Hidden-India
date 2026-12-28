@@ -16,7 +16,7 @@ An AI-powered native Android travel platform to discover **167 curated offbeat d
 
 <br />
 
-<img src="docs/screenshots/showcase-explore.png" alt="Hidden India — Welcome, Discover, and Cultural Experiences" width="100%" />
+<img src="docs/screenshots/showcase-explore.png" alt="Hidden India — Welcome, Discover, and Destination Guide" width="100%" />
 
 </div>
 
@@ -30,15 +30,21 @@ Popular travel apps repeatedly funnel visitors toward the same crowded hotspots.
 
 ## App Screenshots
 
-### AI Trip Planner, Companion & Translator
-<img src="docs/screenshots/showcase-ai-plan.png" alt="Hidden India — AI Trip Planner, Ask AI Companion, and Translator & TTS" width="100%" />
-<p align="center"><em>Haversine-grounded multi-day trip planner · Domain-scoped India travel AI · 17-language translator with phonetics, etiquette &amp; TTS.</em></p>
+### AI Itinerary, Companion & Translator
+<img src="docs/screenshots/showcase-ai-plan.png" alt="Hidden India — AI Itinerary, Ask AI Companion, and Translator & TTS" width="100%" />
+<p align="center"><em>Haversine-grounded multi-day itinerary · Domain-scoped India travel AI · 17-language translator with phonetics, etiquette &amp; TTS.</em></p>
 
 <br />
 
-### Interactive Map, Local Food & Emergency SOS
-<img src="docs/screenshots/showcase-map-sos.png" alt="Hidden India — Interactive Map, Local Food, and Emergency SOS" width="100%" />
-<p align="center"><em>Filterable OpenStreetMap pins · Curated regional dishes &amp; tiffin spots · Verified nearby hospital &amp; police responders with 112 / 108 / 1363 SOS.</em></p>
+### Interactive Map, Offline Vault & Emergency SOS
+<img src="docs/screenshots/showcase-map-sos.png" alt="Hidden India — Interactive Map, Offline Vault, and Emergency SOS" width="100%" />
+<p align="center"><em>Filterable OpenStreetMap pins · Cached regional packs &amp; offline tools · Verified nearby hospital &amp; police responders with 1363 / 112 SOS.</em></p>
+
+<br />
+
+### Key Places, Local Food & Profile Themes
+<img src="docs/screenshots/showcase-guides-settings.png" alt="Hidden India — Key Places, Local Food, and Profile & Themes" width="100%" />
+<p align="center"><em>Curated heritage spots &amp; secret gems · Authentic regional dishes &amp; tiffin trails · Midnight Glass dark mode &amp; account hub.</em></p>
 
 ---
 
