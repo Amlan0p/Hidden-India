@@ -439,6 +439,9 @@ fun TripPlannerScreen(
                                 query = dest.name,
                                 category = dest.category,
                                 contentScale = ContentScale.Crop,
+                                highRes = true,
+                                placeholderAlignment = Alignment.TopCenter,
+                                placeholderTopPadding = 32.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

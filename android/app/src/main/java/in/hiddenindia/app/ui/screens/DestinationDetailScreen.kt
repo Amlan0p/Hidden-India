@@ -211,6 +211,9 @@ fun DestinationDetailScreen(
                         category = destination.category,
                         contentScale = ContentScale.Crop,
                         offlineOnly = isOfflineOnly,
+                        highRes = true,
+                        placeholderAlignment = Alignment.TopCenter,
+                        placeholderTopPadding = 100.dp,
                         modifier = Modifier.fillMaxSize()
                     )
 

@@ -1,8 +1,12 @@
 package `in`.hiddenindia.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +33,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +59,7 @@ import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.RubberEaseOut
 import `in`.hiddenindia.app.ui.theme.accentGradientBrush
 
 private fun categoryAccentColor(category: String): Color = when (category.trim().lowercase()) {
@@ -68,12 +76,20 @@ private fun categoryAccentColor(category: String): Color = when (category.trim()
     else -> GlassBlue
 }
 
+private val CardScrimBrush = Brush.verticalGradient(
+    0.0f to Color(0x4D04060D),
+    0.32f to Color.Transparent,
+    0.55f to Color(0x8A05070F),
+    0.78f to Color(0xE005070F),
+    1.0f to Color(0xF704050B)
+)
+
 /**
  * Full-bleed Midnight AMOLED Glass Location Card with category-tinted ambient halo glow:
- * - Soft colored radial glow behind & rimming the photo frame
+ * - Soft colored radial glow behind & rimming the photo frame (memoized for 120Hz scrolling)
  * - Seamless photographic fade into smoked translucent bottom glass layer (no harsh seam!)
  * - Clean top pills: Category dot badge + frosted Offline & Bookmark action circles
- * - Editorial Playfair title, crisp location, single-line metadata (no /day/day bug),
+ * - Editorial Playfair title, crisp location, single-line metadata, tactile press scale,
  *   and glowing electric blue->violet "Explore ->" CTA.
  */
 @Composable
@@ -89,46 +105,79 @@ fun DestinationCard(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalHiddenIndiaIsDark.current
-    val accent = categoryAccentColor(destination.category)
-    val cardShape = RoundedCornerShape(26.dp)
+    val accent = remember(destination.category) { categoryAccentColor(destination.category) }
+    val cardShape = remember { RoundedCornerShape(26.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
+        label = "dest_card_press"
+    )
 
-    val budgetLabel = destination.estimatedBudgetPerDay.trim().let {
-        if (it.contains("/")) it.replace(" / ", "/") else "$it/day"
+    val borderBrush = remember(accent, isDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                accent.copy(alpha = if (isDark) 0.55f else 0.42f),
+                Color.White.copy(alpha = 0.22f),
+                GlassViolet.copy(alpha = if (isDark) 0.24f else 0.14f),
+                accent.copy(alpha = if (isDark) 0.18f else 0.10f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(900f, 900f)
+        )
     }
-    val openParen = destination.bestTimeToVisit.indexOf('(')
-    val months = if (openParen != -1) {
-        destination.bestTimeToVisit.substring(0, openParen).trim()
-    } else {
-        destination.bestTimeToVisit.trim()
+    val topGlowBrush = remember(accent) {
+        Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.20f), Color.Transparent),
+            center = Offset(120f, 80f),
+            radius = 520f
+        )
+    }
+    val bottomGlowBrush = remember(accent) {
+        Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.14f), Color.Transparent),
+            center = Offset(920f, 820f),
+            radius = 480f
+        )
+    }
+
+    val budgetLabel = remember(destination.estimatedBudgetPerDay) {
+        destination.estimatedBudgetPerDay.trim().let {
+            if (it.contains("/")) it.replace(" / ", "/") else "$it/day"
+        }
+    }
+    val months = remember(destination.bestTimeToVisit) {
+        val openParen = destination.bestTimeToVisit.indexOf('(')
+        if (openParen != -1) {
+            destination.bestTimeToVisit.substring(0, openParen).trim()
+        } else {
+            destination.bestTimeToVisit.trim()
+        }
     }
 
     // Outer ambient glow wrapper so the photo casts a soft tinted halo onto AMOLED black
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .shadow(
-                elevation = if (isDark) 20.dp else 12.dp,
+                elevation = if (isDark) 18.dp else 10.dp,
                 shape = cardShape,
-                ambientColor = accent.copy(alpha = if (isDark) 0.55f else 0.25f),
-                spotColor = accent.copy(alpha = if (isDark) 0.65f else 0.30f)
+                ambientColor = accent.copy(alpha = if (isDark) 0.50f else 0.22f),
+                spotColor = accent.copy(alpha = if (isDark) 0.60f else 0.26f)
             )
             .clip(cardShape)
             .background(if (isDark) Color(0xFF060811) else Color(0xFF0E1326))
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (isDark) 0.55f else 0.42f),
-                        Color.White.copy(alpha = 0.22f),
-                        GlassViolet.copy(alpha = if (isDark) 0.24f else 0.14f),
-                        accent.copy(alpha = if (isDark) 0.18f else 0.10f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(900f, 900f)
-                ),
-                shape = cardShape
+            .border(width = 1.dp, brush = borderBrush, shape = cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onCardClick
             )
-            .clickable(onClick = onCardClick)
             .testTag("destination_card_${destination.id}")
     ) {
         Box(
@@ -136,62 +185,27 @@ fun DestinationCard(
                 .fillMaxWidth()
                 .height(282.dp)
         ) {
-            // Full-bleed hero photograph
+            // Full-bleed hero photograph — loading/Retry sits cleanly in the upper open sky zone
             val candidateUrl = destination.listImage
             SmartNetworkImage(
                 url = candidateUrl,
                 fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != candidateUrl },
+                previewUrl = "file:///android_asset/cover_thumbs/${destination.id}.webp",
                 query = destination.name,
                 category = destination.category.ifBlank { "Destination" },
+                placeholderAlignment = Alignment.TopCenter,
+                placeholderTopPadding = 54.dp,
                 modifier = Modifier.fillMaxSize()
             )
 
             // Subtle ambient category light leak blooming from top-left over the photo
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.20f),
-                                Color.Transparent
-                            ),
-                            center = Offset(120f, 80f),
-                            radius = 520f
-                        )
-                    )
-            )
+            Box(modifier = Modifier.fillMaxSize().background(topGlowBrush))
 
             // Smooth cinematic dark scrim melting the photo into the smoked glass content zone
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color(0x4D04060D),
-                            0.32f to Color.Transparent,
-                            0.55f to Color(0x8A05070F),
-                            0.78f to Color(0xE005070F),
-                            1.0f to Color(0xF704050B)
-                        )
-                    )
-            )
+            Box(modifier = Modifier.fillMaxSize().background(CardScrimBrush))
 
             // Soft bottom-right secondary violet ambient glow inside the card
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.14f),
-                                Color.Transparent
-                            ),
-                            center = Offset(920f, 820f),
-                            radius = 480f
-                        )
-                    )
-            )
+            Box(modifier = Modifier.fillMaxSize().background(bottomGlowBrush))
 
             // ---- Top Floating Glass Controls ----
             Row(

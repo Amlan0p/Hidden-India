@@ -186,9 +186,12 @@ fun FavoritesScreen(
                                             SmartNetworkImage(
                                                 url = dest.listImage,
                                                 fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
+                                                previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                                                 query = dest.name,
                                                 category = dest.category,
                                                 contentScale = ContentScale.Crop,
+                                                placeholderAlignment = Alignment.TopCenter,
+                                                placeholderTopPadding = 32.dp,
                                                 modifier = Modifier.fillMaxWidth().height(176.dp)
                                             )
                                             Box(

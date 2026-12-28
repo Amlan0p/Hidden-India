@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,11 +55,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import `in`.hiddenindia.app.SmartImageFetchInterceptor
 import `in`.hiddenindia.app.data.ImageRepository
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +86,10 @@ fun WikiVerifiedImage(
     area: String? = null,
     category: String? = null,
     recordId: String? = null,
-    isThumbnail: Boolean = true
+    isThumbnail: Boolean = true,
+    placeholderAlignment: Alignment = Alignment.Center,
+    placeholderTopPadding: Dp = 0.dp,
+    compactPlaceholder: Boolean = false
 ) {
     val context = LocalContext.current
     val instantUrl = remember(recordId, isThumbnail) {
@@ -124,18 +130,16 @@ fun WikiVerifiedImage(
 
     var hasLoadError by remember(imageResult, retryTrigger) { mutableStateOf(false) }
 
-    // Generous auto-retry grace window (2.0s, 3.5s, 5.0s) so cold/rate-limited images recover
-    // smoothly with the loading spinner instead of prematurely flashing Retry.
+    // Fast auto-retry window (1.2s, 2.5s, 4.0s) so transient cold/429 fetches recover swiftly.
     LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
         if (isPendingAutoRetry) {
             val waitMs = when (autoRetryCount) {
-                1 -> 2000L
-                2 -> 3500L
-                else -> 5000L
+                1 -> 1200L
+                2 -> 2500L
+                else -> 4000L
             }
             delay(waitMs)
             imageResult?.let { ImageRepository.clearFailure(it) }
-            // Keep active rate-limit cooldown intact on auto-retry; only manual Retry resets it
             isPendingAutoRetry = false
             hasLoadError = false
             retryTrigger++
@@ -149,10 +153,17 @@ fun WikiVerifiedImage(
         val currentImage = imageResult
 
         if (!currentImage.isNullOrEmpty() && !hasLoadError) {
-            val request = remember(currentImage, offlineOnly, retryTrigger) {
+            val request = remember(currentImage, offlineOnly, retryTrigger, isThumbnail) {
                 val builder = ImageRequest.Builder(context)
                     .data(currentImage)
-                    .crossfade(120)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
+                    .crossfade(100)
+                if (isThumbnail) {
+                    builder.size(500, 380)
+                } else {
+                    builder.size(1080, 720)
+                }
                 if (retryTrigger > 0) {
                     builder
                         .setParameter("retry_nonce", retryTrigger)
@@ -192,6 +203,9 @@ fun WikiVerifiedImage(
                     category = category,
                     isShimmering = false,
                     isLoading = true,
+                    contentAlignment = placeholderAlignment,
+                    contentTopPadding = placeholderTopPadding,
+                    compact = compactPlaceholder,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -202,6 +216,9 @@ fun WikiVerifiedImage(
                 category = category,
                 isShimmering = false,
                 isLoading = showSpinner,
+                contentAlignment = placeholderAlignment,
+                contentTopPadding = placeholderTopPadding,
+                compact = compactPlaceholder,
                 onRetry = if (!showSpinner && hasLoadError && !currentImage.isNullOrEmpty()) {
                     {
                         ImageRepository.clearFailure(currentImage)
@@ -225,8 +242,8 @@ fun WikiVerifiedImage(
 
 /**
  * Reusable resilient image loader for Discover, Home, Favorites, Welcome, and Hero cards.
- * Shows a loading spinner while fetching and automatically retries up to 3 times with
- * increasing delays (2.0s, 3.5s, 5.0s) before revealing the manual Retry button.
+ * Uses INEXACT hardware-accelerated decoding, fast progressive retries (1.2s, 2.5s, 4.0s),
+ * and configurable placeholder alignment so loading/Retry never collides with card titles.
  */
 @Composable
 fun SmartNetworkImage(
@@ -238,7 +255,11 @@ fun SmartNetworkImage(
     previewUrl: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
     offlineOnly: Boolean = false,
-    allowRetry: Boolean = true
+    allowRetry: Boolean = true,
+    highRes: Boolean = false,
+    placeholderAlignment: Alignment = Alignment.Center,
+    placeholderTopPadding: Dp = 0.dp,
+    compactPlaceholder: Boolean = false
 ) {
     val context = LocalContext.current
     var useFallback by remember(url, fallbackUrl) { mutableStateOf(false) }
@@ -255,13 +276,12 @@ fun SmartNetworkImage(
     LaunchedEffect(isPendingAutoRetry, autoRetryCount) {
         if (isPendingAutoRetry) {
             val waitMs = when (autoRetryCount) {
-                1 -> 2000L
-                2 -> 3500L
-                else -> 5000L
+                1 -> 1200L
+                2 -> 2500L
+                else -> 4000L
             }
             delay(waitMs)
             activeUrl?.let { ImageRepository.clearFailure(it) }
-            // Do NOT reset global cooldown on auto-retry so 429 proxy offload stays active
             isPendingAutoRetry = false
             loadFailed = false
             isLoading = true
@@ -274,6 +294,9 @@ fun SmartNetworkImage(
             val previewRequest = remember(previewUrl, offlineOnly) {
                 ImageRequest.Builder(context)
                     .data(previewUrl)
+                    .size(500, 380)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
                     .crossfade(false)
                     .apply {
                         if (offlineOnly) networkCachePolicy(CachePolicy.DISABLED)
@@ -284,15 +307,26 @@ fun SmartNetworkImage(
                 model = previewRequest,
                 contentDescription = null,
                 contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (isLoading && !loadFailed) {
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)).let { m ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            m.blur(6.dp)
+                        } else m
+                    }
+                } else {
+                    Modifier.fillMaxSize()
+                },
                 onSuccess = { previewLoaded = true }
             )
         }
         if (!activeUrl.isNullOrBlank() && !loadFailed) {
-            val request = remember(activeUrl, offlineOnly, retryNonce) {
+            val request = remember(activeUrl, offlineOnly, retryNonce, highRes) {
                 ImageRequest.Builder(context)
                     .data(activeUrl)
-                    .crossfade(120)
+                    .size(if (highRes) 1080 else 560, if (highRes) 720 else 420)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
+                    .crossfade(100)
                     .apply {
                         if (retryNonce > 0) {
                             setParameter("retry_nonce", retryNonce)
@@ -339,6 +373,9 @@ fun SmartNetworkImage(
                     category = category,
                     isShimmering = false,
                     isLoading = true,
+                    contentAlignment = placeholderAlignment,
+                    contentTopPadding = placeholderTopPadding,
+                    compact = compactPlaceholder,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -349,6 +386,9 @@ fun SmartNetworkImage(
                 category = category,
                 isShimmering = false,
                 isLoading = stillTrying,
+                contentAlignment = placeholderAlignment,
+                contentTopPadding = placeholderTopPadding,
+                compact = compactPlaceholder,
                 onRetry = if (!stillTrying && allowRetry && (!url.isNullOrBlank() || !fallbackUrl.isNullOrBlank())) {
                     {
                         url?.let { ImageRepository.clearFailure(it) }
@@ -375,6 +415,9 @@ fun ThemedImagePlaceholder(
     modifier: Modifier = Modifier,
     isShimmering: Boolean = true,
     isLoading: Boolean = false,
+    contentAlignment: Alignment = Alignment.Center,
+    contentTopPadding: Dp = 0.dp,
+    compact: Boolean = false,
     onRetry: (() -> Unit)? = null
 ) {
     val alpha = if (isShimmering) {
@@ -416,89 +459,112 @@ fun ThemedImagePlaceholder(
         }
     }
 
-    val compactTextStyle = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+    val compactTextStyle = remember { TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)) }
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val bgBrush = remember(surfaceVariant, alpha) {
+        Brush.verticalGradient(
+            listOf(surfaceVariant.copy(alpha = alpha), surfaceVariant)
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha),
-                        MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
+            .background(bgBrush),
+        contentAlignment = contentAlignment
     ) {
+        val positionedModifier = if (contentTopPadding > 0.dp) {
+            Modifier.padding(top = contentTopPadding, start = 12.dp, end = 12.dp)
+        } else {
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        }
+
         if (isLoading) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
+            if (compact) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.5.dp,
+                    modifier = positionedModifier.size(18.dp),
+                    strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Loading image…",
-                    style = compactTextStyle.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = positionedModifier
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = "Loading image…",
+                        style = compactTextStyle.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                modifier = positionedModifier
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = (category ?: "DISCOVER").uppercase(),
-                    style = compactTextStyle.copy(
-                        fontFamily = JetBrainsMono,
-                        fontSize = 9.5.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = query,
-                    style = compactTextStyle.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
+                if (!compact && contentTopPadding == 0.dp) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = (category ?: "DISCOVER").uppercase(),
+                        style = compactTextStyle.copy(
+                            fontFamily = JetBrainsMono,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = query,
+                        style = compactTextStyle.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    // Compact non-overlapping layout for cards with overlaid bottom titles
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 if (onRetry != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(if (compact || contentTopPadding > 0.dp) 6.dp else 8.dp))
                     Row(
                         modifier = Modifier
-                            .height(28.dp)
+                            .height(26.dp)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
                             .border(
@@ -506,7 +572,7 @@ fun ThemedImagePlaceholder(
                                 RoundedCornerShape(50)
                             )
                             .clickable { onRetry() }
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -514,14 +580,14 @@ fun ThemedImagePlaceholder(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Retry loading image",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Retry",
                             style = compactTextStyle.copy(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             ),

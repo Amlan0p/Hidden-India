@@ -3,6 +3,7 @@ package `in`.hiddenindia.app.ui.screens
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,11 +93,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Precision
 import `in`.hiddenindia.app.ui.components.AvatarSize
 import `in`.hiddenindia.app.ui.components.DestinationCard
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
@@ -201,52 +209,46 @@ fun HomeScreen(
     val displayedDestinations = filteredDestinations.take(visibleLimit)
     val hasMore = filteredDestinations.size > visibleLimit
 
+    // Proactively prefetch top destination thumbnails so images appear instantly on scroll
+    LaunchedEffect(displayedDestinations, featuredList, popularList) {
+        val loader = context.imageLoader
+        val urls = (featuredList.map { it.listImage.ifBlank { it.coverImage } } +
+            popularList.map { it.listImage.ifBlank { it.coverImage } } +
+            displayedDestinations.take(18).map { it.listImage.ifBlank { it.coverImage } })
+            .filter { it.startsWith("http") }
+            .distinct()
+            .take(24)
+        urls.forEach { url ->
+            loader.enqueue(
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .size(500, 380)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
+                    .build()
+            )
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = 116.dp)
     ) {
-        // 1. Greeting Header
+        // 1. Greeting Header (isolated composable so shimmer never recomposes the LazyColumn!)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "Hello,",
-                            fontFamily = Inter,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = firstName,
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.height(38.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "\uD83D\uDC4B",
-                            fontSize = 24.sp,
-                            lineHeight = 24.sp,
-                            modifier = Modifier.graphicsLayer { scaleX = -1f }
-                        )
-                    }
-                }
+                AnimatedGradientGreeting(
+                    firstName = firstName,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -367,10 +369,13 @@ fun HomeScreen(
                                 .clickable { onDestinationClick(dest.id) }
                         ) {
                             SmartNetworkImage(
-                                url = dest.coverImage.ifBlank { dest.listImage },
-                                fallbackUrl = dest.listImage.takeIf { it.isNotBlank() },
+                                url = dest.listImage.ifBlank { dest.coverImage },
+                                fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
+                                previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                                 query = dest.name,
                                 category = dest.category.ifBlank { "Destination" },
+                                placeholderAlignment = Alignment.TopCenter,
+                                placeholderTopPadding = 44.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
                             Box(
@@ -594,8 +599,12 @@ fun HomeScreen(
                                 SmartNetworkImage(
                                     url = dest.listImage,
                                     fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() },
+                                    previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                                     query = dest.name,
                                     category = dest.category,
+                                    placeholderAlignment = Alignment.TopCenter,
+                                    placeholderTopPadding = 16.dp,
+                                    compactPlaceholder = true,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 Box(
@@ -715,7 +724,11 @@ fun HomeScreen(
             }
         } else {
             items(displayedDestinations, key = { it.id }) { destination ->
-                Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)) {
+                Box(
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(horizontal = 18.dp, vertical = 7.dp)
+                ) {
                     DestinationCard(
                         destination = destination,
                         isFavorite = favoriteIds.contains(destination.id),
@@ -764,6 +777,70 @@ fun HomeScreen(
                 selectedState = chosen
                 stateMenuExpanded = false
             }
+        )
+    }
+}
+
+/**
+ * Isolated greeting header so the flowing bluish gradient shimmer redraws only this text
+ * and never triggers recompositions on the Discover LazyColumn feed.
+ */
+@Composable
+private fun AnimatedGradientGreeting(
+    firstName: String,
+    modifier: Modifier = Modifier
+) {
+    val nameShimmer = rememberInfiniteTransition(label = "greeting_name_gradient")
+    val shimmerOffset by nameShimmer.animateFloat(
+        initialValue = 0f,
+        targetValue = 420f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "greeting_shimmer_x"
+    )
+    val nameGradientBrush = Brush.linearGradient(
+        colors = listOf(
+            GlassBlue,
+            Color(0xFF60A5FA),
+            Color(0xFFA5B4FC),
+            Color(0xFF8156FF),
+            GlassBlue
+        ),
+        start = Offset(shimmerOffset - 220f, 0f),
+        end = Offset(shimmerOffset + 220f, 0f),
+        tileMode = TileMode.Mirror
+    )
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val greetingText = remember(firstName, nameGradientBrush, onSurface) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = onSurface, fontWeight = FontWeight.Bold)) {
+                append("Hello ")
+            }
+            withStyle(SpanStyle(brush = nameGradientBrush, fontWeight = FontWeight.ExtraBold)) {
+                append(firstName)
+            }
+        }
+    }
+
+    Column(modifier = modifier) {
+        Text(
+            text = greetingText,
+            fontFamily = Inter,
+            fontSize = 21.sp,
+            lineHeight = 25.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "Ready to Explore ?",
+            fontFamily = Inter,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }

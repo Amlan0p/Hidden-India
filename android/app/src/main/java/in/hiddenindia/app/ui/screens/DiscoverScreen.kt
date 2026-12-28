@@ -352,8 +352,10 @@ fun DiscoverScreen(
                         SmartNetworkImage(
                             url = dest.listImage,
                             fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() },
+                            previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                             query = dest.name,
                             category = dest.category,
+                            compactPlaceholder = true,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

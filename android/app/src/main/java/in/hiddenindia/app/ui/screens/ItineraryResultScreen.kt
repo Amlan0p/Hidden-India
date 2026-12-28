@@ -513,6 +513,9 @@ fun ItineraryResultScreen(
                                 query = destinationData.name,
                                 category = destinationData.category,
                                 contentScale = ContentScale.Crop,
+                                highRes = true,
+                                placeholderAlignment = Alignment.TopCenter,
+                                placeholderTopPadding = 46.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
 

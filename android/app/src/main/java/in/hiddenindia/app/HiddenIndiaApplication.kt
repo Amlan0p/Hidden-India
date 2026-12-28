@@ -49,9 +49,9 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 32
+            maxRequests = 48
             // Higher limit lets proxy-offloaded calls bypass the original Wikimedia host queue
-            maxRequestsPerHost = 8
+            maxRequestsPerHost = 12
         }
 
         // Prefer IPv4 addresses first while keeping IPv6 as fallback (avoids Indian carrier IPv6 stalls)
@@ -67,7 +67,7 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
         val okHttpClient = OkHttpClient.Builder()
             .dispatcher(dispatcher)
             .dns(ipv4FirstDns)
-            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(24, 5, TimeUnit.MINUTES))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .retryOnConnectionFailure(true)
             // 1. Wikimedia-compliant User-Agent and image format negotiation
@@ -81,26 +81,27 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
             }
             // 2. Direct-CDN-first fetch with HTTP 429 cooldown offload to backend proxy
             .addInterceptor(SmartImageFetchInterceptor(BuildConfig.API_BASE_URL))
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
             .build()
 
         return ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
             .allowRgb565(true)
-            .crossfade(120)
+            .allowHardware(true)
+            .crossfade(100)
             .respectCacheHeaders(false) // aggressively cache Wikimedia thumbnails on disk to avoid re-downloading
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.32)
                     .strongReferencesEnabled(true)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("coil_disk_cache"))
-                    .maxSizeBytes(250L * 1024 * 1024) // 250 MB persistent cache
+                    .maxSizeBytes(350L * 1024 * 1024) // 350 MB persistent cache
                     .build()
             }
             .eventListener(object : EventListener {
@@ -140,10 +141,10 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
 class SmartImageFetchInterceptor(private val baseUrl: String) : Interceptor {
     companion object {
         private val ALLOWED_PROXY_HOSTS = setOf("upload.wikimedia.org", "images.unsplash.com")
-        private const val PROXY_COOLDOWN_MS = 60_000L
-        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10_000L
-        private const val MAX_RATE_LIMIT_COOLDOWN_MS = 15_000L
-        private val directLimiter = java.util.concurrent.Semaphore(4, true)
+        private const val PROXY_COOLDOWN_MS = 20_000L
+        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 8_000L
+        private const val MAX_RATE_LIMIT_COOLDOWN_MS = 12_000L
+        private val directLimiter = java.util.concurrent.Semaphore(8, false)
         @Volatile private var proxyDisabledUntilMs = 0L
         @Volatile private var directCooldownUntilMs = 0L
 

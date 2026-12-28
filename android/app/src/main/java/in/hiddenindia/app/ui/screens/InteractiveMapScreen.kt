@@ -439,6 +439,7 @@ fun InteractiveMapScreen(
                                     previewUrl = dest.listImage.takeIf { it.isNotBlank() },
                                     query = titleText,
                                     category = dest.category,
+                                    compactPlaceholder = true,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -821,17 +822,23 @@ private fun NearbySpotCard(
                 var loadFailed by remember(imageUrl) { mutableStateOf(false) }
                 if (!loadFailed) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(),
+                        model = ImageRequest.Builder(context)
+                            .data(imageUrl)
+                            .size(240, 240)
+                            .precision(coil.size.Precision.INEXACT)
+                            .allowHardware(true)
+                            .crossfade(100)
+                            .build(),
                         contentDescription = name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                         onError = { loadFailed = true }
                     )
                 } else {
-                    WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, modifier = Modifier.fillMaxSize())
+                    WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, compactPlaceholder = true, modifier = Modifier.fillMaxSize())
                 }
             } else {
-                WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, modifier = Modifier.fillMaxSize())
+                WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, compactPlaceholder = true, modifier = Modifier.fillMaxSize())
             }
         }
         Spacer(Modifier.width(12.dp))

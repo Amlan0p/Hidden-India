@@ -466,72 +466,67 @@ internal fun RubberSegmentState.launchRubberTransition(
     val movingRight = bL >= aL
     val dir = if (movingRight) 1f else -1f
 
-    // Fast, silky 120Hz-tuned rubber springs (snappy response with subtle arrival squash).
-    val uiSpring = spring<Float>(
+    // Snappy, zero-overshoot springs: keeps the sleek glide-stretch while moving,
+    // then lands directly on the exact tab edge without moving past and bouncing back.
+    val leadSpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 820f
+        stiffness = 1150f
+    )
+    val trailSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 780f
     )
     val momentumSpring = spring<Float>(
-        dampingRatio = 0.78f,
-        stiffness = 560f
-    )
-    val relaxSpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 1500f
+        stiffness = 950f
     )
 
     animJob = scope.launch {
         var phase1LeftVel = 0f
         var phase1RightVel = 0f
         if (!momentum) {
-            // Phase 1: Quick dilation / stretch across the gap between old and new slot.
+            // Brief stretch lead so the pill glides organically across tabs (zero overshoot).
             val dist = abs(clampedTo - from).coerceAtLeast(1)
-            val u = (stretchFactor / sqrt(dist.toFloat())).coerceIn(0f, 1f)
+            val u = (stretchFactor * 0.85f / sqrt(dist.toFloat())).coerceIn(0f, 1f)
             val dilateL = bL + (minOf(aL, bL) - bL) * u
             val dilateR = bR + (maxOf(aR, bR) - bR) * u
 
-            val dLeft = launch { leftPx.animateTo(dilateL, tween(110, easing = RubberEaseOut)) }
-            val dRight = launch { rightPx.animateTo(dilateR, tween(110, easing = RubberEaseOut)) }
+            val dLeft = launch { leftPx.animateTo(dilateL, tween(80, easing = RubberEaseOut)) }
+            val dRight = launch { rightPx.animateTo(dilateR, tween(80, easing = RubberEaseOut)) }
 
-            // Fast overlap handoff at 58ms with live velocity preserved.
-            delay(58L)
+            delay(38L)
             phase1LeftVel = leftPx.velocity
             phase1RightVel = rightPx.velocity
             dLeft.cancel()
             dRight.cancel()
         }
 
-        // Phase 2: Leading edge snaps home, trailing edge squashes past edge then relaxes cleanly.
         val leadVel = if (momentum) {
             initialVelocity.coerceIn(-maxVelocityPx, maxVelocityPx)
         } else {
             (if (movingRight) phase1RightVel else phase1LeftVel).coerceIn(-maxVelocityPx, maxVelocityPx)
         }
         val trailVel = if (momentum) {
-            (initialVelocity * 0.6f).coerceIn(-maxVelocityPx, maxVelocityPx)
+            (initialVelocity * 0.65f).coerceIn(-maxVelocityPx, maxVelocityPx)
         } else {
             (if (movingRight) phase1LeftVel else phase1RightVel).coerceIn(-maxVelocityPx, maxVelocityPx)
         }
 
-        val leadSpring = if (momentum) momentumSpring else uiSpring
-        val maxSquash = (slotWidthPx * 0.14f).coerceAtMost(squashPx)
+        val activeLeadSpring = if (momentum) momentumSpring else leadSpring
+        val activeTrailSpring = if (momentum) momentumSpring else trailSpring
 
         val leadJob = launch {
             if (movingRight) {
-                rightPx.animateTo(bR, leadSpring, initialVelocity = leadVel)
+                rightPx.animateTo(bR, activeLeadSpring, initialVelocity = leadVel)
             } else {
-                leftPx.animateTo(bL, leadSpring, initialVelocity = leadVel)
+                leftPx.animateTo(bL, activeLeadSpring, initialVelocity = leadVel)
             }
         }
         val trailJob = launch {
-            val trailTo = if (movingRight) bL else bR
-            val squashed = (trailTo + dir * maxSquash).coerceIn(0f, innerWidthPx)
             if (movingRight) {
-                leftPx.animateTo(squashed, uiSpring, initialVelocity = trailVel)
-                leftPx.animateTo(trailTo, relaxSpring)
+                leftPx.animateTo(bL, activeTrailSpring, initialVelocity = trailVel)
             } else {
-                rightPx.animateTo(squashed, uiSpring, initialVelocity = trailVel)
-                rightPx.animateTo(trailTo, relaxSpring)
+                rightPx.animateTo(bR, activeTrailSpring, initialVelocity = trailVel)
             }
         }
         leadJob.join()
