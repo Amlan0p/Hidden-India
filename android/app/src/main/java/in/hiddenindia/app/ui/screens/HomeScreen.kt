@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,11 +15,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +128,7 @@ import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.RubberEaseOut
 import `in`.hiddenindia.app.ui.theme.SosCrimson
 import `in`.hiddenindia.app.ui.theme.ThemeController
 import `in`.hiddenindia.app.ui.theme.accentDiagonalBrush
@@ -222,7 +230,7 @@ fun HomeScreen(
             loader.enqueue(
                 ImageRequest.Builder(context)
                     .data(url)
-                    .size(500, 380)
+                    .size(560, 420)
                     .precision(Precision.INEXACT)
                     .allowHardware(true)
                     .build()
@@ -371,9 +379,9 @@ fun HomeScreen(
                             SmartNetworkImage(
                                 url = dest.listImage.ifBlank { dest.coverImage },
                                 fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != dest.listImage },
-                                previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                                 query = dest.name,
                                 category = dest.category.ifBlank { "Destination" },
+                                highRes = true,
                                 placeholderAlignment = Alignment.TopCenter,
                                 placeholderTopPadding = 44.dp,
                                 modifier = Modifier.fillMaxSize()
@@ -599,7 +607,6 @@ fun HomeScreen(
                                 SmartNetworkImage(
                                     url = dest.listImage,
                                     fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() },
-                                    previewUrl = "file:///android_asset/cover_thumbs/${dest.id}.webp",
                                     query = dest.name,
                                     category = dest.category,
                                     placeholderAlignment = Alignment.TopCenter,
@@ -753,12 +760,11 @@ fun HomeScreen(
             if (hasMore) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        GlassGradientButton(
-                            text = "Load More (${filteredDestinations.size - visibleLimit} remaining)",
-                            leadingIcon = Icons.Filled.AutoAwesome,
+                        LoadMoreDestinationsButton(
+                            remainingCount = filteredDestinations.size - visibleLimit,
+                            isDark = isDark,
                             onClick = { visibleLimit += 12 },
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 48.dp
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -840,6 +846,124 @@ private fun AnimatedGradientGreeting(
             fontSize = 13.sp,
             lineHeight = 17.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Squircle "Load More Destinations" button keeping the exact original app gradient colors
+ * (`accentGradientBrush()` + white ink), two-line dimensions, and custom vector sparkle/arrow icons.
+ */
+@Composable
+private fun LoadMoreDestinationsButton(
+    remainingCount: Int,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = remember { RoundedCornerShape(22.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
+        label = "load_more_press"
+    )
+    val bgBrush = remember { accentGradientBrush() }
+    val borderBrush = remember(isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.34f else 0.45f),
+                Color.White.copy(alpha = if (isDark) 0.12f else 0.18f)
+            )
+        )
+    }
+    val iconColor = Color.White
+    val titleColor = Color.White
+    val subtitleColor = Color.White.copy(alpha = 0.88f)
+    val remainingLabel = if (remainingCount == 1) "1 destination remaining" else "$remainingCount destinations remaining"
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .background(bgBrush)
+            .border(width = 1.dp, brush = borderBrush, shape = shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Custom outlined 4-point sparkle icon with accent dot (zero emoji)
+            Canvas(modifier = Modifier.size(19.dp)) {
+                val w = size.width
+                val h = size.height
+                val star = Path().apply {
+                    moveTo(w * 0.44f, h * 0.14f)
+                    quadraticBezierTo(w * 0.44f, h * 0.52f, w * 0.80f, h * 0.52f)
+                    quadraticBezierTo(w * 0.44f, h * 0.52f, w * 0.44f, h * 0.90f)
+                    quadraticBezierTo(w * 0.44f, h * 0.52f, w * 0.08f, h * 0.52f)
+                    quadraticBezierTo(w * 0.44f, h * 0.52f, w * 0.44f, h * 0.14f)
+                    close()
+                }
+                val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawPath(path = star, color = iconColor, style = stroke)
+                drawCircle(
+                    color = iconColor,
+                    radius = w * 0.105f,
+                    center = Offset(w * 0.78f, h * 0.22f),
+                    style = Stroke(width = w * 0.075f)
+                )
+            }
+            Text(
+                text = "Load More Destinations",
+                fontFamily = PlayfairDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Custom sleek downward arrow vector icon
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = Stroke(width = w * 0.125f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawLine(
+                    color = iconColor,
+                    start = Offset(w * 0.50f, h * 0.16f),
+                    end = Offset(w * 0.50f, h * 0.82f),
+                    strokeWidth = stroke.width,
+                    cap = StrokeCap.Round
+                )
+                val chevron = Path().apply {
+                    moveTo(w * 0.22f, h * 0.56f)
+                    lineTo(w * 0.50f, h * 0.84f)
+                    lineTo(w * 0.78f, h * 0.56f)
+                }
+                drawPath(path = chevron, color = iconColor, style = stroke)
+            }
+        }
+        Text(
+            text = remainingLabel,
+            fontFamily = PlayfairDisplay,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.5.sp,
+            lineHeight = 17.sp,
+            color = subtitleColor,
             maxLines = 1
         )
     }

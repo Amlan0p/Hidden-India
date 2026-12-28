@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -307,15 +306,7 @@ fun SmartNetworkImage(
                 model = previewRequest,
                 contentDescription = null,
                 contentScale = contentScale,
-                modifier = if (isLoading && !loadFailed) {
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)).let { m ->
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            m.blur(6.dp)
-                        } else m
-                    }
-                } else {
-                    Modifier.fillMaxSize()
-                },
+                modifier = Modifier.fillMaxSize(),
                 onSuccess = { previewLoaded = true }
             )
         }

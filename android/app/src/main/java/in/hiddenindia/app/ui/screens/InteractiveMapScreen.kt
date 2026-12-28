@@ -436,7 +436,6 @@ fun InteractiveMapScreen(
                                 SmartNetworkImage(
                                     url = activeMarker?.image ?: dest.listImage,
                                     fallbackUrl = dest.listImage.takeIf { it.isNotBlank() },
-                                    previewUrl = dest.listImage.takeIf { it.isNotBlank() },
                                     query = titleText,
                                     category = dest.category,
                                     compactPlaceholder = true,

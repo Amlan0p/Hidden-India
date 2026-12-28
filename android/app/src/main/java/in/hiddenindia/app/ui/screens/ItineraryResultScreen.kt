@@ -509,7 +509,6 @@ fun ItineraryResultScreen(
                             SmartNetworkImage(
                                 url = heroThumbUrl,
                                 fallbackUrl = destinationData.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
-                                previewUrl = destinationData.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
                                 query = destinationData.name,
                                 category = destinationData.category,
                                 contentScale = ContentScale.Crop,

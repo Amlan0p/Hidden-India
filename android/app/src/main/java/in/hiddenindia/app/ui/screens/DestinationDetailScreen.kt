@@ -206,7 +206,6 @@ fun DestinationDetailScreen(
                     SmartNetworkImage(
                         url = heroThumbUrl,
                         fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
-                        previewUrl = destination.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
                         query = destination.name,
                         category = destination.category,
                         contentScale = ContentScale.Crop,

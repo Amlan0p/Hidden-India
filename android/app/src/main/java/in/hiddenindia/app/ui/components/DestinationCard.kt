@@ -190,7 +190,6 @@ fun DestinationCard(
             SmartNetworkImage(
                 url = candidateUrl,
                 fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != candidateUrl },
-                previewUrl = "file:///android_asset/cover_thumbs/${destination.id}.webp",
                 query = destination.name,
                 category = destination.category.ifBlank { "Destination" },
                 placeholderAlignment = Alignment.TopCenter,

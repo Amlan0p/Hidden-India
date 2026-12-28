@@ -435,7 +435,6 @@ fun TripPlannerScreen(
                             SmartNetworkImage(
                                 url = heroThumbUrl,
                                 fallbackUrl = dest.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
-                                previewUrl = dest.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
                                 query = dest.name,
                                 category = dest.category,
                                 contentScale = ContentScale.Crop,
