@@ -82,6 +82,7 @@ import `in`.hiddenindia.app.data.FreshLocationProvider
 import `in`.hiddenindia.app.data.GeoUtils
 import `in`.hiddenindia.app.ui.components.MapMarker
 import `in`.hiddenindia.app.ui.components.MapViewer
+import `in`.hiddenindia.app.ui.components.MapViewerController
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
 import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
 import `in`.hiddenindia.app.ui.components.rememberResolvedImages
@@ -150,8 +151,7 @@ fun InteractiveMapScreen(
     var focusTarget by remember { mutableStateOf<Pair<Double, Double>?>(initialFocus?.let { it.lat to it.lng }) }
     var selectedMarkerId by remember { mutableStateOf<String?>(initialFocus?.markerId) }
     var focusNonce by remember { mutableStateOf(0) }
-    var zoomDelta by remember { mutableStateOf(0) }
-    var zoomNonce by remember { mutableStateOf(0) }
+    val mapController = remember { MapViewerController() }
 
     var userCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var isLocating by remember { mutableStateOf(false) }
@@ -332,8 +332,7 @@ fun InteractiveMapScreen(
                 offlineOnly = offlineOnly,
                 fillParent = true,
                 showZoomControls = false,
-                zoomDelta = zoomDelta,
-                zoomNonce = zoomNonce
+                controller = mapController
             )
 
             // Subtle top atmospheric vignette so floating glass pills pop cleanly over map tiles
@@ -651,10 +650,7 @@ fun InteractiveMapScreen(
                     GlassIconCircle(
                         icon = Icons.Filled.Add,
                         contentDescription = "Zoom in",
-                        onClick = {
-                            zoomDelta = 1
-                            zoomNonce++
-                        },
+                        onClick = { mapController.zoomBy(1) },
                         size = 42.dp,
                         iconSize = 20.dp,
                         tint = Color.White,
@@ -684,10 +680,7 @@ fun InteractiveMapScreen(
                     GlassIconCircle(
                         icon = Icons.Filled.Remove,
                         contentDescription = "Zoom out",
-                        onClick = {
-                            zoomDelta = -1
-                            zoomNonce++
-                        },
+                        onClick = { mapController.zoomBy(-1) },
                         size = 42.dp,
                         iconSize = 20.dp,
                         tint = Color.White,

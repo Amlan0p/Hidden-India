@@ -504,11 +504,46 @@
     }
     window.setZoomControlsVisible = setZoomControlsVisible;
 
+    var _hiZoomSeq = 0;
+    var _hiPendingZoom = null;
+    if (window.map && typeof window.map.on === 'function') {
+      window.map.on('zoomend', function () {
+        _hiPendingZoom = null;
+      });
+    }
     function zoomMap(delta) {
       try {
-        if (!window.map) return;
-        if (delta > 0) window.map.zoomIn(delta);
-        else if (delta < 0) window.map.zoomOut(Math.abs(delta));
+        var m = window.map || (typeof map !== 'undefined' ? map : null);
+        if (!m) return;
+        var step = Number(delta);
+        if (!step || isNaN(step)) return;
+        if (typeof m.invalidateSize === 'function') {
+          m.invalidateSize(false);
+        }
+        // Recover if a prior WebView CSS zoom transition never fired transitionend
+        if (m._animatingZoom && typeof m._onZoomTransitionEnd === 'function') {
+          try { m._onZoomTransitionEnd(); } catch (_) {}
+        }
+        var minZ = (typeof m.getMinZoom === 'function') ? m.getMinZoom() : 0;
+        var maxZ = (typeof m.getMaxZoom === 'function') ? m.getMaxZoom() : 19;
+        var currentZ = (typeof m.getZoom === 'function') ? m.getZoom() : 5;
+        var baseZ = (_hiPendingZoom !== null) ? _hiPendingZoom : currentZ;
+        var targetZ = Math.max(minZ, Math.min(maxZ, baseZ + step));
+        if (targetZ === currentZ && _hiPendingZoom === null) return;
+        var seq = ++_hiZoomSeq;
+        _hiPendingZoom = targetZ;
+        m.setZoom(targetZ, { animate: true });
+        // Fallback in case the WebView compositor drops transitionend or rAF anim
+        setTimeout(function () {
+          if (seq !== _hiZoomSeq) return;
+          if (m._animatingZoom && typeof m._onZoomTransitionEnd === 'function') {
+            try { m._onZoomTransitionEnd(); } catch (_) {}
+          }
+          if (Math.abs(m.getZoom() - targetZ) > 0.01) {
+            m.setView(m.getCenter(), targetZ, { animate: false });
+          }
+          _hiPendingZoom = null;
+        }, 320);
       } catch (err) {
         console.error('zoomMap error:', err);
       }

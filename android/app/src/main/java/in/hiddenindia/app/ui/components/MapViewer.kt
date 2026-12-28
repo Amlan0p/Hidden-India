@@ -64,6 +64,64 @@ import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.FileInputStream
+import java.lang.ref.WeakReference
+
+/**
+ * Direct imperative bridge to the embedded Leaflet WebView so zoom buttons
+ * execute immediately without waiting on Compose recomposition or nonce diffing.
+ */
+class MapViewerController {
+    private var webViewRef: WeakReference<WebView>? = null
+    private var isPageLoaded: Boolean = false
+    private var pendingZoomDelta: Int = 0
+
+    internal fun attach(webView: WebView) {
+        webViewRef = WeakReference(webView)
+        isPageLoaded = false
+    }
+
+    internal fun onPageReady(webView: WebView) {
+        if (webViewRef?.get() !== webView) return
+        isPageLoaded = true
+        val pending = pendingZoomDelta
+        if (pending != 0) {
+            pendingZoomDelta = 0
+            dispatchZoom(webView, pending)
+        }
+    }
+
+    internal fun detach(webView: WebView) {
+        if (webViewRef?.get() === webView) {
+            webViewRef = null
+            isPageLoaded = false
+            pendingZoomDelta = 0
+        }
+    }
+
+    fun zoomBy(delta: Int) {
+        if (delta == 0) return
+        val wv = webViewRef?.get() ?: return
+        wv.post {
+            if (webViewRef?.get() !== wv) return@post
+            if (isPageLoaded) {
+                dispatchZoom(wv, delta)
+            } else {
+                pendingZoomDelta += delta
+            }
+        }
+    }
+
+    private fun dispatchZoom(webView: WebView, delta: Int) {
+        try {
+            webView.evaluateJavascript(
+                "if (window.zoomMap) { window.zoomMap($delta); } else if (window.map) { window.map.setZoom(window.map.getZoom() + ($delta)); }",
+                null
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("MapViewer", "zoomBy($delta) failed: ${e.message}")
+        }
+    }
+}
 
 data class MapMarker(
     val id: String,
@@ -178,7 +236,8 @@ fun MapViewer(
     fillParent: Boolean = false,
     showZoomControls: Boolean = true,
     zoomDelta: Int = 0,
-    zoomNonce: Int = 0
+    zoomNonce: Int = 0,
+    controller: MapViewerController? = null
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -289,6 +348,7 @@ fun MapViewer(
 
                         setTag(tagIsPageLoaded, false)
                         setTag(tagOfflineOnly, offlineOnly)
+                        controller?.attach(this)
 
                         webChromeClient = object : WebChromeClient() {
                             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
@@ -310,6 +370,7 @@ fun MapViewer(
                                 )
                                 isRendererCrashed = true
                                 view?.let { wv ->
+                                    controller?.detach(wv)
                                     try {
                                         (wv.parent as? ViewGroup)?.removeView(wv)
                                         wv.destroy()
@@ -392,6 +453,7 @@ fun MapViewer(
                                 view?.evaluateJavascript("resizeMap()", null)
                                 val showZoom = (getTag(tagShowZoomControls) as? Boolean) ?: true
                                 view?.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoom); }", null)
+                                controller?.onPageReady(this@apply)
                                 val markersJson = getTag(tagMarkersJson) as? String
                                 val target = getTag(tagFocusTarget) as? Pair<*, *>
                                 val targetMarkerId = getTag(tagSelectedMarkerId) as? String
@@ -474,12 +536,14 @@ fun MapViewer(
                                 webView.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoomControls); }", null)
                                 webView.setTag(tagLastSentShowZoom, showZoomControls)
                             }
-                            val lastZoomNonce = webView.getTag(tagLastZoomNonce) as? Int ?: 0
-                            if (zoomNonce != lastZoomNonce) {
-                                if (zoomDelta != 0) {
-                                    webView.evaluateJavascript("if (window.zoomMap) { zoomMap($zoomDelta); }", null)
+                            if (controller == null) {
+                                val lastZoomNonce = webView.getTag(tagLastZoomNonce) as? Int ?: 0
+                                if (zoomNonce != lastZoomNonce) {
+                                    if (zoomDelta != 0) {
+                                        webView.evaluateJavascript("if (window.zoomMap) { zoomMap($zoomDelta); }", null)
+                                    }
+                                    webView.setTag(tagLastZoomNonce, zoomNonce)
                                 }
-                                webView.setTag(tagLastZoomNonce, zoomNonce)
                             }
 
                             val lastSentMarkers = webView.getTag(tagLastSentMarkersJson) as? String
@@ -519,6 +583,9 @@ fun MapViewer(
                     } catch (e: Exception) {
                         android.util.Log.e("MapViewer", "Error updating map view: ${e.message}")
                     }
+                },
+                onRelease = { webView ->
+                    controller?.detach(webView)
                 }
             )
         }
