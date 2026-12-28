@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -197,12 +198,13 @@ fun AskPlaceScreen(
             .windowInsetsPadding(WindowInsets.ime)
     ) {
         // ---- Full-height Chat Message Stream (flows smoothly behind both top & bottom progressive blur curtains) ----
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars),
-            contentPadding = PaddingValues(top = 128.dp, bottom = 206.dp, start = 16.dp, end = 16.dp),
+            contentPadding = PaddingValues(top = 128.dp, bottom = 228.dp + navBottom, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(messages, key = { it.id }) { msg ->

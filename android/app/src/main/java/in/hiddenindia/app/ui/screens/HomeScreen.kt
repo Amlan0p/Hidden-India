@@ -216,17 +216,17 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Hello,",
-                        fontFamily = Inter,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "Hello,",
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text(
                             text = firstName,
                             fontFamily = Inter,
@@ -234,7 +234,17 @@ fun HomeScreen(
                             fontSize = 24.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        WavingHandIcon(modifier = Modifier.size(22.dp))
+                    }
+                    Box(
+                        modifier = Modifier.height(38.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "\uD83D\uDC4B",
+                            fontSize = 24.sp,
+                            lineHeight = 24.sp,
+                            modifier = Modifier.graphicsLayer { scaleX = -1f }
+                        )
                     }
                 }
 
@@ -754,88 +764,6 @@ fun HomeScreen(
                 selectedState = chosen
                 stateMenuExpanded = false
             }
-        )
-    }
-}
-
-/**
- * Custom-drawn vector waving hand icon (zero emoji!) with its wrist bolted to a fixed spot,
- * swinging smoothly from standing upright (0°) to flat right (90°).
- */
-@Composable
-private fun WavingHandIcon(modifier: Modifier = Modifier) {
-    val infinite = rememberInfiniteTransition(label = "waving_hand")
-    val waveAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 90f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 580, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "hand_wave_angle"
-    )
-    val handBrush = Brush.verticalGradient(
-        listOf(Color(0xFFFFD166), Color(0xFFF59E0B))
-    )
-
-    Canvas(
-        modifier = modifier
-            .offset(y = (-4).dp)
-            .graphicsLayer {
-                transformOrigin = TransformOrigin(0.49f, 0.90f)
-                rotationZ = waveAngle
-            }
-    ) {
-        val w = size.width
-        val h = size.height
-
-        // Palm body
-        drawRoundRect(
-            brush = handBrush,
-            topLeft = Offset(w * 0.24f, h * 0.40f),
-            size = Size(w * 0.50f, h * 0.50f),
-            cornerRadius = CornerRadius(w * 0.20f, w * 0.20f)
-        )
-        // Four gentle rounded fingers
-        drawRoundRect(
-            brush = handBrush,
-            topLeft = Offset(w * 0.24f, h * 0.14f),
-            size = Size(w * 0.115f, h * 0.34f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-        )
-        drawRoundRect(
-            brush = handBrush,
-            topLeft = Offset(w * 0.37f, h * 0.06f),
-            size = Size(w * 0.115f, h * 0.40f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-        )
-        drawRoundRect(
-            brush = handBrush,
-            topLeft = Offset(w * 0.50f, h * 0.10f),
-            size = Size(w * 0.115f, h * 0.36f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-        )
-        drawRoundRect(
-            brush = handBrush,
-            topLeft = Offset(w * 0.625f, h * 0.22f),
-            size = Size(w * 0.11f, h * 0.28f),
-            cornerRadius = CornerRadius(w * 0.055f, w * 0.055f)
-        )
-        // Angled thumb
-        rotate(degrees = -34f, pivot = Offset(w * 0.22f, h * 0.62f)) {
-            drawRoundRect(
-                brush = handBrush,
-                topLeft = Offset(w * 0.12f, h * 0.36f),
-                size = Size(w * 0.125f, h * 0.32f),
-                cornerRadius = CornerRadius(w * 0.065f, w * 0.065f)
-            )
-        }
-        // Subtle wrist highlight sheen
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.22f),
-            topLeft = Offset(w * 0.34f, h * 0.50f),
-            size = Size(w * 0.12f, h * 0.22f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
         )
     }
 }
