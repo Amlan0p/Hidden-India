@@ -22,43 +22,59 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.ui.theme.GlassAmber
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassSky
+import `in`.hiddenindia.app.ui.theme.GlassTeal
+import `in`.hiddenindia.app.ui.theme.GlassViolet
 import `in`.hiddenindia.app.ui.theme.Gold
-import `in`.hiddenindia.app.ui.theme.HiddenIndiaTextStyles
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
+import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+
+private fun categoryAccentColor(category: String): Color = when (category.trim().lowercase()) {
+    "heritage" -> Gold
+    "nature" -> GlassSky
+    "spiritual" -> GlassAmber
+    "food" -> GlassTeal
+    "beaches" -> Color(0xFF38BDF8)
+    "mountains" -> Color(0xFF818CF8)
+    "adventure" -> Color(0xFFFB7185)
+    "culture" -> Color(0xFFA78BFA)
+    "offbeat" -> Color(0xFF34D399)
+    "wildlife" -> Color(0xFFA3E635)
+    else -> GlassBlue
+}
 
 /**
- * Port of the destination card markup in web src/pages/DiscoverPage.tsx (the `<div key=
- * {dest.id}>` block). Rounded-3xl card, h-52 cover image with gold "Hidden Gem" badge +
- * bookmark toggle + state/budget overlay, then title/category, description, meta row, and
- * a download + explore action row.
+ * Full-bleed Midnight AMOLED Glass Location Card with category-tinted ambient halo glow:
+ * - Soft colored radial glow behind & rimming the photo frame
+ * - Seamless photographic fade into smoked translucent bottom glass layer (no harsh seam!)
+ * - Clean top pills: Category dot badge + frosted Offline & Bookmark action circles
+ * - Editorial Playfair title, crisp location, single-line metadata (no /day/day bug),
+ *   and glowing electric blue->violet "Explore ->" CTA.
  */
 @Composable
 fun DestinationCard(
@@ -72,249 +88,323 @@ fun DestinationCard(
     isDownloading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val isDark = LocalHiddenIndiaIsDark.current
+    val accent = categoryAccentColor(destination.category)
+    val cardShape = RoundedCornerShape(26.dp)
+
+    val budgetLabel = destination.estimatedBudgetPerDay.trim().let {
+        if (it.contains("/")) it.replace(" / ", "/") else "$it/day"
+    }
+    val openParen = destination.bestTimeToVisit.indexOf('(')
+    val months = if (openParen != -1) {
+        destination.bestTimeToVisit.substring(0, openParen).trim()
+    } else {
+        destination.bestTimeToVisit.trim()
+    }
+
+    // Outer ambient glow wrapper so the photo casts a soft tinted halo onto AMOLED black
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
+            .shadow(
+                elevation = if (isDark) 20.dp else 12.dp,
+                shape = cardShape,
+                ambientColor = accent.copy(alpha = if (isDark) 0.55f else 0.25f),
+                spotColor = accent.copy(alpha = if (isDark) 0.65f else 0.30f)
+            )
+            .clip(cardShape)
+            .background(if (isDark) Color(0xFF060811) else Color(0xFF0E1326))
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        accent.copy(alpha = if (isDark) 0.55f else 0.42f),
+                        Color.White.copy(alpha = 0.22f),
+                        GlassViolet.copy(alpha = if (isDark) 0.24f else 0.14f),
+                        accent.copy(alpha = if (isDark) 0.18f else 0.10f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(900f, 900f)
+                ),
+                shape = cardShape
+            )
+            .clickable(onClick = onCardClick)
             .testTag("destination_card_${destination.id}")
     ) {
-        // ---- Image + badges ----
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(208.dp)
-                .clickable(onClick = onCardClick)
+                .height(282.dp)
         ) {
+            // Full-bleed hero photograph
             val candidateUrl = destination.listImage
+            SmartNetworkImage(
+                url = candidateUrl,
+                fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != candidateUrl },
+                query = destination.name,
+                category = destination.category.ifBlank { "Destination" },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Subtle ambient category light leak blooming from top-left over the photo
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                SmartNetworkImage(
-                    url = candidateUrl,
-                    fallbackUrl = destination.coverImage.takeIf { it.isNotBlank() && it != candidateUrl },
-                    query = destination.name,
-                    category = destination.category.ifBlank { "Destination" },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(208.dp)
                     .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.2f),
-                            0.55f to Color.Black.copy(alpha = 0.2f),
-                            1f to Color.Black.copy(alpha = 0.8f)
+                        Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.20f),
+                                Color.Transparent
+                            ),
+                            center = Offset(120f, 80f),
+                            radius = 520f
                         )
                     )
             )
 
-            // Hidden Gem badge
+            // Smooth cinematic dark scrim melting the photo into the smoked glass content zone
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x4D04060D),
+                            0.32f to Color.Transparent,
+                            0.55f to Color(0x8A05070F),
+                            0.78f to Color(0xE005070F),
+                            1.0f to Color(0xF704050B)
+                        )
+                    )
+            )
+
+            // Soft bottom-right secondary violet ambient glow inside the card
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(920f, 820f),
+                            radius = 480f
+                        )
+                    )
+            )
+
+            // ---- Top Floating Glass Controls ----
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Gold)
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(Icons.Filled.Diamond, contentDescription = null, tint = Color(0xFF1B1C1C), modifier = Modifier.size(12.dp))
-                Text("HIDDEN GEM", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 1.sp, color = Color(0xFF1B1C1C))
-            }
-
-            // Favorite toggle
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                    .clickable(enabled = !isFavoritePending, onClick = onToggleFavorite),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isFavoritePending) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
-                } else {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        contentDescription = "Save to favorites",
-                        tint = if (isFavorite) Color(0xFFEF4444) else Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // Bottom overlay: state + budget
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Text(
-                    text = destination.state,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = Color.White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.7f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-                Text(
-                    text = "${destination.estimatedBudgetPerDay} / day",
-                    fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.7f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
-        }
-
-        // ---- Content ----
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = destination.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).clickable(onClick = onCardClick)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = destination.category,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = destination.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 17.sp
-            )
-
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-            )
-            val openParen = destination.bestTimeToVisit.indexOf('(')
-            val months = if (openParen != -1) destination.bestTimeToVisit.substring(0, openParen).trim() else destination.bestTimeToVisit.trim()
-            val note = if (openParen != -1) destination.bestTimeToVisit.substring(openParen).trim() else null
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Category glowing dot glass pill
                 Row(
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x9E080B18))
+                        .border(0.8.dp, accent.copy(alpha = 0.48f), RoundedCornerShape(50))
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                    Column {
-                        Text(months, fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                        if (note != null) {
-                            Text(note, fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                    Text(
+                        text = destination.category.ifBlank { "Hidden Gem" },
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = Color.White
+                    )
+                }
+
+                // Compact glass action pair: Offline + Bookmark
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isDownloaded) GlassTeal.copy(alpha = 0.28f)
+                                else Color(0x9E080B18)
+                            )
+                            .border(
+                                0.8.dp,
+                                if (isDownloaded) GlassTeal.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f),
+                                CircleShape
+                            )
+                            .clickable(enabled = !isDownloaded && !isDownloading, onClick = onToggleDownload),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isDownloaded) Icons.Filled.Check else if (isDownloading) Icons.Filled.Sync else Icons.Filled.Download,
+                            contentDescription = "Save offline",
+                            tint = if (isDownloaded) GlassTeal else Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x9E080B18))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .clickable(enabled = !isFavoritePending, onClick = onToggleFavorite),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isFavoritePending) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Save to favorites",
+                                tint = if (isFavorite) Color(0xFFFF6B81) else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
+            }
+
+            // ---- Bottom Editorial Content Overlaid Directly Over Ambient Fade ----
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 15.dp)
+            ) {
+                // Location eyebrow
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                    Text("${destination.places.size} Key Spots", fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Download / offline pack button
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            when {
-                                isDownloaded -> Color(0xFF10B981).copy(alpha = 0.15f)
-                                isDownloading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                else -> MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            if (isDownloaded) Color(0xFF10B981).copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable(enabled = !isDownloaded && !isDownloading, onClick = onToggleDownload)
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     Icon(
-                        imageVector = if (isDownloaded) Icons.Filled.Check else if (isDownloading) Icons.Filled.Sync else Icons.Filled.Download,
+                        Icons.Filled.LocationOn,
                         contentDescription = null,
-                        tint = if (isDownloaded) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        tint = accent,
+                        modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isDownloaded) "Saved" else if (isDownloading) "Syncing" else "Offline",
-                        fontFamily = JetBrainsMono,
+                        text = destination.state,
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.sp,
-                        color = if (isDownloaded) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.86f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Explore button
+                Spacer(Modifier.height(2.dp))
+
+                Text(
+                    text = destination.name,
+                    fontFamily = PlayfairDisplay,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    lineHeight = 27.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = destination.description,
+                    fontFamily = Inter,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Color(0xFFC8D0EC),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                // Sleek bottom metadata + glowing Explore CTA row
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(onClick = onCardClick)
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("EXPLORE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.5.sp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Color(0xFF9FB5FF), modifier = Modifier.size(11.dp))
+                            Text(
+                                text = months,
+                                fontFamily = Inter,
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.90f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = budgetLabel,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .shadow(
+                                elevation = 12.dp,
+                                shape = RoundedCornerShape(50),
+                                spotColor = GlassViolet.copy(alpha = 0.65f)
+                            )
+                            .clip(RoundedCornerShape(50))
+                            .background(accentGradientBrush())
+                            .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                            .clickable(onClick = onCardClick)
+                            .padding(horizontal = 15.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "Explore",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = Color.White
+                        )
+                        Icon(
+                            Icons.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }

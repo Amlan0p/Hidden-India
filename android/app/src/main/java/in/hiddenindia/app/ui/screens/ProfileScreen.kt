@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -28,27 +32,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Eco
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,32 +61,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
+import androidx.compose.ui.window.DialogProperties
 import `in`.hiddenindia.app.ui.components.AvatarSize
 import `in`.hiddenindia.app.ui.components.UserAvatar
 import `in`.hiddenindia.app.ui.theme.AVATAR_PRESETS
+import `in`.hiddenindia.app.ui.theme.GlassAmber
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassTeal
+import `in`.hiddenindia.app.ui.theme.GlassViolet
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
-import `in`.hiddenindia.app.ui.theme.LightTertiary
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
-import `in`.hiddenindia.app.ui.theme.defaultAvatarForAccount
-import `in`.hiddenindia.app.ui.theme.normalizeAvatarSvg
 import `in`.hiddenindia.app.ui.theme.ThemeController
+import `in`.hiddenindia.app.ui.theme.accentDiagonalBrush
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.defaultAvatarForAccount
+import `in`.hiddenindia.app.ui.theme.glassBorderBrush
+import `in`.hiddenindia.app.ui.theme.glassFillColor
+import `in`.hiddenindia.app.ui.theme.normalizeAvatarSvg
+import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 import java.io.ByteArrayOutputStream
 
 /**
- * Port of web src/pages/ProfilePage.tsx. The edit-profile modal now calls a real endpoint
- * (AuthViewModel.updateProfile — the Retrofit call already existed but nothing invoked it),
- * and the avatar preset picker renders the exact same illustrated SVGs as web (see
- * AvatarPresets.kt + coil-svg in HiddenIndiaApplication) rather than an approximation.
+ * Redesigned Settings & Profile screen matching the Midnight Glass reference mockups:
+ * - Clean gear + Settings header with circular glass back button & SOS pill
+ * - Sleek smoked-glass user banner card with luminous avatar halo ring & integrated stats row
+ * - Unified crisp settings glass list panel matching the inspiration's clean rows & value hints
+ * - Prominent glowing full-pill blue->violet Log Out CTA
+ * - Preserves all Hidden India features, profile editing, avatar presets, upload, and theme toggle.
  */
 @Composable
 fun ProfileScreen(
@@ -108,164 +129,324 @@ fun ProfileScreen(
     val downloadedPackIds by viewModel.downloadedPackIds.collectAsState()
     var showEditModal by remember { mutableStateOf(false) }
 
-    LazyColumn(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = PaddingValues(16.dp)) {
+    val isDark = LocalHiddenIndiaIsDark.current
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // ---- Reference-Style Header ----
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(
-                        onClick = onBack,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .testTag("btn_profile_back")
+                            .background(glassFillColor(isDark, elevated = true))
+                            .border(0.8.dp, glassBorderBrush(isDark, 0.9f), CircleShape)
+                            .clickable(onClick = onBack)
+                            .testTag("btn_profile_back"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    Text("Profile & Settings", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurface)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFFB3C4FF) else GlassBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Settings",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 25.sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
+
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFEF4444).copy(alpha = 0.1f))
-                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.2f), RoundedCornerShape(50))
+                        .background(Color(0xFFE53935).copy(alpha = if (isDark) 0.18f else 0.12f))
+                        .border(0.8.dp, Color(0xFFFF5A5F).copy(alpha = 0.50f), RoundedCornerShape(50))
                         .clickable(onClick = onOpenEmergency)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(Icons.Filled.Emergency, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(15.dp))
-                    Text("  SOS Mode", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color(0xFFDC2626))
+                    Icon(
+                        imageVector = Icons.Filled.Emergency,
+                        contentDescription = null,
+                        tint = if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "SOS",
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = if (isDark) Color(0xFFFF9090) else Color(0xFFC62828)
+                    )
                 }
             }
+        }
 
-            // Hero avatar card
-            Column(
+        // ---- Smoked-Glass Profile Hero Card (matching inspiration) ----
+        item {
+            val cardShape = RoundedCornerShape(26.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 20.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .shadow(
+                        elevation = if (isDark) 18.dp else 10.dp,
+                        shape = cardShape,
+                        ambientColor = GlassBlue.copy(alpha = if (isDark) 0.28f else 0.12f),
+                        spotColor = GlassViolet.copy(alpha = if (isDark) 0.26f else 0.10f)
+                    )
+                    .clip(cardShape)
+                    .background(if (isDark) Color(0xE80C1020) else Color(0xFAFFFFFF))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            colors = if (isDark) listOf(
+                                Color.White.copy(alpha = 0.26f),
+                                GlassBlue.copy(alpha = 0.30f),
+                                GlassViolet.copy(alpha = 0.20f)
+                            ) else listOf(
+                                Color.White,
+                                Color(0xFFBAC8F4)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(900f, 500f)
+                        ),
+                        shape = cardShape
+                    )
             ) {
+                // Soft localized top-right indigo ambient light
                 Box(
                     modifier = Modifier
-                        .clickable { showEditModal = true }
-                        .padding(bottom = 10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                            .padding(3.dp)
-                    ) {
-                        UserAvatar(src = currentUser?.avatar, name = currentUser?.name ?: "Explorer", size = AvatarSize.Xxl)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
-                    }
-                }
-                Text((currentUser?.role ?: "Cultural Connoisseur").uppercase(), fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp, color = LightTertiary)
-                Text(currentUser?.name ?: "Developer", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp))
-                Text(currentUser?.email ?: "developer@hidden_india.in", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        .matchParentSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    GlassBlue.copy(alpha = if (isDark) 0.16f else 0.08f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(820f, 40f),
+                                radius = 420f
+                            )
+                        )
+                )
 
-                Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "UID: ${currentUser?.id ?: "usr_developer"}",
-                        fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                    Text(
-                        "  EDIT PROFILE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                            .clickable { showEditModal = true }
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 20.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(12.dp))
-                        .padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    StatColumn(favoriteIds.size, "Gems Saved")
-                    StatColumn(savedItineraries.size, "Journeys")
-                    StatColumn(downloadedPackIds.size, "Offline Packs")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showEditModal = true },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.padding(end = 14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(66.dp)
+                                    .clip(CircleShape)
+                                    .background(accentDiagonalBrush())
+                                    .padding(2.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0xFF0A0D18) else Color.White)
+                                    .padding(2.dp)
+                            ) {
+                                UserAvatar(
+                                    src = currentUser?.avatar,
+                                    name = currentUser?.name ?: "Explorer",
+                                    size = AvatarSize.Lg
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(21.dp)
+                                    .clip(CircleShape)
+                                    .background(accentDiagonalBrush())
+                                    .border(2.dp, if (isDark) Color(0xFF0C1020) else Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Verified,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = currentUser?.name ?: "Explorer",
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = currentUser?.email ?: "explorer@hiddenindia.in",
+                                fontFamily = Inter,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(GlassBlue.copy(alpha = if (isDark) 0.16f else 0.10f))
+                                    .border(0.7.dp, GlassBlue.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = (currentUser?.role ?: "Cultural Connoisseur").uppercase(),
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 0.7.sp,
+                                    color = if (isDark) Color(0xFFB3C4FF) else GlassBlue,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFEEF2FD)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = "Edit profile",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Compact glass stats strip with subtle vertical hairline dividers
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isDark) Color(0xB8060811) else Color(0xFFF1F4FE))
+                            .border(
+                                0.8.dp,
+                                if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFD6DEF5),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatColumn(favoriteIds.size, "Saved", Modifier.weight(1f).clickable(onClick = onOpenFavorites))
+                        Box(
+                            modifier = Modifier
+                                .width(0.8.dp)
+                                .height(26.dp)
+                                .background(if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFD0D9F2))
+                        )
+                        StatColumn(savedItineraries.size, "Trips", Modifier.weight(1f).clickable(onClick = onOpenFavorites))
+                        Box(
+                            modifier = Modifier
+                                .width(0.8.dp)
+                                .height(26.dp)
+                                .background(if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFD0D9F2))
+                        )
+                        StatColumn(downloadedPackIds.size, "Offline", Modifier.weight(1f).clickable(onClick = onOpenVault))
+                    }
                 }
             }
+        }
 
-            SettingsSectionLabel("APPEARANCE")
-            SettingsCard {
+        // ---- Unified Sleek Settings Panel (matching inspiration bottom-right card) ----
+        item {
+            SettingsCard(isDark = isDark) {
+                // Appearance / Theme Switch row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { themeController.toggle() }
-                        .padding(16.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                                .background(if (isDark) Color.White.copy(alpha = 0.08f) else GlassBlue.copy(alpha = 0.12f))
+                                .border(0.7.dp, if (isDark) Color.White.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                if (themeController.isDark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                                imageVector = if (themeController.isDark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = if (isDark) Color(0xFFEAF0FF) else GlassBlue,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        Column(modifier = Modifier.padding(start = 12.dp)) {
+                        Column(modifier = Modifier.padding(start = 13.dp)) {
                             Text(
-                                if (themeController.isDark) "AMOLED Dark Mode" else "Warm Sunlit Light Mode",
-                                fontFamily = PlayfairDisplay,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
+                                text = "Appearance",
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                if (themeController.isDark) "Pure black & ember palette" else "Warm terracotta & sand palette",
-                                fontFamily = JetBrainsMono,
-                                fontSize = 10.sp,
-                                maxLines = 1,
+                                text = if (themeController.isDark) "Midnight Glass (Dark)" else "Cloud Frost (Light)",
+                                fontFamily = Inter,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -275,43 +456,115 @@ fun ProfileScreen(
                         onCheckedChange = { themeController.toggle() },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = GlassBlue,
                             uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            uncheckedTrackColor = Color(0xFFBAC6E8),
+                            uncheckedBorderColor = Color.Transparent
                         ),
                         modifier = Modifier.testTag("switch_theme")
                     )
                 }
-            }
 
-            SettingsSectionLabel("EXPLORER VAULT & STORAGE")
-            SettingsCard {
-                SettingsRow(Icons.Filled.SdStorage, LightTertiary, "Offline Destination Vault", "${downloadedPackIds.size} regions stored locally", onOpenVault)
-                SettingsDivider()
-                SettingsRow(Icons.Filled.SdStorage, MaterialTheme.colorScheme.primary, "Saved Gems & Itineraries", "Your personal travel collection", onOpenFavorites)
-            }
+                SettingsDivider(isDark)
 
-            SettingsSectionLabel("ETHICS & COMMUNITY")
-            SettingsCard {
-                SettingsRow(Icons.Filled.Eco, LightTertiary, "Responsible Tourism Guidelines", "Ethical rules & traveler pledge", onOpenResponsibleTourism)
-                SettingsDivider()
-                SettingsRow(Icons.Filled.Translate, MaterialTheme.colorScheme.primary, "Local Language Lexicon", "Audio phrases for authentic conversations", onOpenTranslator)
-            }
+                SettingsRow(
+                    icon = Icons.Filled.Translate,
+                    iconTint = if (isDark) Color(0xFFEAF0FF) else GlassAmber,
+                    title = "Language Assistant",
+                    trailingValue = "17 languages",
+                    isDark = isDark,
+                    onClick = onOpenTranslator
+                )
 
-            Row(
+                SettingsDivider(isDark)
+
+                SettingsRow(
+                    icon = Icons.Filled.Download,
+                    iconTint = if (isDark) Color(0xFFEAF0FF) else GlassBlue,
+                    title = "Offline Downloads",
+                    trailingValue = "${downloadedPackIds.size} saved",
+                    isDark = isDark,
+                    onClick = onOpenVault
+                )
+
+                SettingsDivider(isDark)
+
+                SettingsRow(
+                    icon = Icons.Filled.Bookmark,
+                    iconTint = if (isDark) Color(0xFFEAF0FF) else GlassViolet,
+                    title = "Saved Gems & Trips",
+                    trailingValue = "${favoriteIds.size + savedItineraries.size}",
+                    isDark = isDark,
+                    onClick = onOpenFavorites
+                )
+
+                SettingsDivider(isDark)
+
+                SettingsRow(
+                    icon = Icons.Filled.Eco,
+                    iconTint = if (isDark) GlassTeal else Color(0xFF0F766E),
+                    title = "Responsible Tourism",
+                    trailingValue = "Pledge",
+                    isDark = isDark,
+                    onClick = onOpenResponsibleTourism
+                )
+
+                SettingsDivider(isDark)
+
+                SettingsRow(
+                    icon = Icons.Filled.Emergency,
+                    iconTint = if (isDark) Color(0xFFFF7B7B) else Color(0xFFD32F2F),
+                    title = "Emergency SOS",
+                    trailingValue = "100 • 108",
+                    isDark = isDark,
+                    onClick = onOpenEmergency
+                )
+            }
+        }
+
+        // ---- Glowing Full-Pill Log Out CTA (matching inspiration) ----
+        item {
+            val ctaShape = RoundedCornerShape(50)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFEF4444).copy(alpha = 0.1f))
-                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                    .clickable(onClick = onLogout)
-                    .padding(vertical = 14.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(top = 4.dp)
+                    .height(54.dp)
+                    .shadow(
+                        elevation = if (isDark) 16.dp else 10.dp,
+                        shape = ctaShape,
+                        ambientColor = GlassViolet.copy(alpha = 0.45f),
+                        spotColor = GlassBlue.copy(alpha = 0.55f)
+                    )
+                    .clip(ctaShape)
+                    .background(accentGradientBrush())
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.28f),
+                        shape = ctaShape
+                    )
+                    .clickable(onClick = onLogout),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Logout, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(16.dp))
-                Text("  Sign Out of Explorer Account", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.5.sp, color = Color(0xFFDC2626))
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Logout,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        text = "Log Out",
+                        color = Color.White,
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.5.sp
+                    )
+                }
             }
         }
     }
@@ -330,72 +583,126 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun StatColumn(value: Int, label: String) {
+private fun StatColumn(value: Int, label: String, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(horizontal = 8.dp)
+        modifier = modifier.padding(horizontal = 6.dp)
     ) {
         Text(
             text = "$value",
-            fontFamily = PlayfairDisplay,
+            fontFamily = Inter,
             fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            color = LightTertiary,
-            lineHeight = 24.sp
+            fontSize = 19.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            lineHeight = 22.sp
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = label.uppercase(),
             fontFamily = JetBrainsMono,
             fontSize = 9.sp,
+            letterSpacing = 0.6.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             lineHeight = 11.sp
         )
     }
 }
 
 @Composable
-private fun SettingsSectionLabel(text: String) {
-    Text(text, fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-}
-
-@Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsCard(isDark: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(if (isDark) Color(0xE80C1020) else Color(0xFAFFFFFF))
+            .border(
+                width = 1.dp,
+                brush = glassBorderBrush(isDark, alphaBoost = if (isDark) 0.95f else 0.90f),
+                shape = shape
+            )
     ) { content() }
 }
 
 @Composable
-private fun SettingsDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)))
+private fun SettingsDivider(isDark: Boolean) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(0.8.dp)
+            .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE0E6F7))
+    )
 }
 
 @Composable
-private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, iconTint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+private fun SettingsRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    trailingValue: String? = null,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-            Column(modifier = Modifier.padding(start = 12.dp)) {
-                Text(title, fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(subtitle, fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDark) Color.White.copy(alpha = 0.07f) else iconTint.copy(alpha = 0.12f))
+                    .border(0.7.dp, if (isDark) Color.White.copy(alpha = 0.09f) else Color.Transparent, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(19.dp)
+                )
             }
+            Text(
+                text = title,
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.5.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 13.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (!trailingValue.isNullOrBlank()) {
+                Text(
+                    text = trailingValue,
+                    fontFamily = Inter,
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(19.dp)
+            )
+        }
     }
 }
 
@@ -409,6 +716,7 @@ private fun EditProfileDialog(
     currentUserId: String?,
     onDismiss: () -> Unit
 ) {
+    val isDark = LocalHiddenIndiaIsDark.current
     var nameInput by remember { mutableStateOf(currentName) }
     var roleInput by remember { mutableStateOf(currentRole) }
     val accountDefaultAvatar = remember(currentEmail, currentUserId) {
@@ -451,35 +759,68 @@ private fun EditProfileDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val dialogShape = RoundedCornerShape(26.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(dialogShape)
+                .background(if (isDark) Color(0xFF0D1120) else Color(0xFFFFFFFF))
+                .border(1.dp, glassBorderBrush(isDark, 1f), dialogShape)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Customize Explorer Profile", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Select an avatar preset, upload a photo, or update your name.", fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Customize Explorer Profile",
+                        fontFamily = PlayfairDisplay,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "Select an avatar preset, upload a photo, or update your name.",
+                        fontFamily = Inter,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
-                Icon(Icons.Filled.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clickable(onClick = onDismiss))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFEEF2FD))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            LazyColumn(modifier = Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+            LazyColumn(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
                 item {
                     if (profileActionState is AuthFormState.Error) {
                         Text(
                             (profileActionState as AuthFormState.Error).message,
                             color = MaterialTheme.colorScheme.error,
-                            fontFamily = JetBrainsMono, fontSize = 11.sp,
+                            fontFamily = Inter,
+                            fontSize = 11.5.sp,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
                     }
@@ -487,23 +828,45 @@ private fun EditProfileDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isDark) Color(0xFF13182B) else Color(0xFFF3F6FE))
+                            .border(0.8.dp, if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFD6DEF5), RoundedCornerShape(18.dp))
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.size(64.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(2.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(accentDiagonalBrush())
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0xFF0D1120) else Color.White)
+                                .padding(2.dp)
+                        ) {
                             UserAvatar(src = selectedAvatar, name = nameInput.ifBlank { "Explorer" }, size = AvatarSize.Lg)
                         }
                         Column(modifier = Modifier.padding(start = 14.dp)) {
-                            Text("Profile Picture", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Choose a preset below or upload your own.", fontFamily = JetBrainsMono, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+                            Text(
+                                "Profile Picture",
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "Choose a preset below or upload your own.",
+                                fontFamily = Inter,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.background)
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (isDark) Color(0xFF1B223C) else Color.White)
+                                        .border(0.8.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFCBD4F2), RoundedCornerShape(50))
                                         .clickable { photoPicker.launch("image/*") }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -511,9 +874,9 @@ private fun EditProfileDialog(
                                     Icon(Icons.Filled.Upload, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(14.dp))
                                     Text(
                                         "  Upload Photo",
-                                        fontFamily = JetBrainsMono,
+                                        fontFamily = Inter,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
                                         softWrap = false,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -522,18 +885,18 @@ private fun EditProfileDialog(
                                 if (normalizeAvatarSvg(selectedAvatar) != normalizedDefaultAvatar) {
                                     Text(
                                         "Reset to Default",
-                                        fontFamily = JetBrainsMono,
+                                        fontFamily = Inter,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
                                         softWrap = false,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = if (isDark) Color(0xFFB3C4FF) else GlassBlue,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(50))
+                                            .background(GlassBlue.copy(alpha = 0.14f))
+                                            .border(0.8.dp, GlassBlue.copy(alpha = 0.38f), RoundedCornerShape(50))
                                             .clickable { selectedAvatar = normalizedDefaultAvatar }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            .padding(horizontal = 11.dp, vertical = 5.dp)
                                     )
                                 }
                             }
@@ -541,8 +904,13 @@ private fun EditProfileDialog(
                     }
 
                     Text(
-                        "CULTURAL EXPLORER PRESETS", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                        "CULTURAL EXPLORER PRESETS",
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.7.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                     )
                 }
 
@@ -558,8 +926,15 @@ private fun EditProfileDialog(
                                 modifier = Modifier
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isSelected) GlassBlue.copy(alpha = if (isDark) 0.22f else 0.12f)
+                                        else if (isDark) Color(0xFF13182B) else Color(0xFFF3F6FE)
+                                    )
+                                    .border(
+                                        if (isSelected) 1.5.dp else 0.8.dp,
+                                        if (isSelected) GlassBlue else if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFD6DEF5),
+                                        RoundedCornerShape(16.dp)
+                                    )
                                     .clickable { selectedAvatar = preset.svg }
                                     .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -567,7 +942,15 @@ private fun EditProfileDialog(
                                 Box(modifier = Modifier.size(44.dp).clip(CircleShape)) {
                                     UserAvatar(src = preset.svg, name = preset.name, size = AvatarSize.Md)
                                 }
-                                Text(preset.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                                Text(
+                                    preset.name,
+                                    fontFamily = Inter,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
                             }
                         }
                     }
@@ -575,26 +958,51 @@ private fun EditProfileDialog(
 
                 item {
                     Column(modifier = Modifier.padding(top = 8.dp)) {
-                        Text("DISPLAY NAME", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-                        LabeledTextField(nameInput, { nameInput = it }, "e.g. Developer")
-                        Text("EXPLORER TITLE / ROLE", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        LabeledTextField(roleInput, { roleInput = it }, "e.g. Cultural Connoisseur")
+                        Text(
+                            "DISPLAY NAME",
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
+                        LabeledTextField(nameInput, { nameInput = it }, "e.g. Explorer", isDark = isDark)
+                        Text(
+                            "EXPLORER TITLE / ROLE",
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 5.dp)
+                        )
+                        LabeledTextField(roleInput, { roleInput = it }, "e.g. Cultural Connoisseur", isDark = isDark)
                     }
                 }
 
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.End
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 20.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Cancel", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable(onClick = onDismiss).padding(horizontal = 12.dp, vertical = 10.dp)
+                            "Cancel",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .clip(RoundedCornerShape(50))
+                                .background(accentGradientBrush())
                                 .clickable(enabled = profileActionState !is AuthFormState.Loading) {
                                     justSaved = true
                                     authViewModel.updateProfile(
@@ -603,14 +1011,14 @@ private fun EditProfileDialog(
                                         avatar = selectedAvatar.ifBlank { currentAvatar.ifBlank { accountDefaultAvatar } }
                                     )
                                 }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                                .padding(horizontal = 20.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (profileActionState is AuthFormState.Loading) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                Text("  Saving...", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                Text("  Saving...", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
                             } else {
-                                Text("Save Changes", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                Text("Save Changes", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
                             }
                         }
                     }
@@ -621,18 +1029,24 @@ private fun EditProfileDialog(
 }
 
 @Composable
-private fun LabeledTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+private fun LabeledTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, isDark: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isDark) Color(0xFF13182B) else Color(0xFFF3F6FE))
+            .border(0.8.dp, if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFD0D9F2), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        BasicTextField(value = value, onValueChange = onValueChange, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = TextStyle(fontFamily = Inter, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+        )
         if (value.isEmpty()) {
-            Text(placeholder, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            Text(placeholder, fontFamily = Inter, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
         }
     }
 }

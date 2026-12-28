@@ -99,8 +99,8 @@ fun ResponsibleTourismScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
     var pledgeTaken by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 32.dp)
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 116.dp)
     ) {
         item {
             Row(

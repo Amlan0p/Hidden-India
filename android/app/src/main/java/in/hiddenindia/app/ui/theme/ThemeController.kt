@@ -11,24 +11,18 @@ private const val PREFS_NAME = "hidden_india_theme_prefs"
 private const val KEY_THEME = "hidden_india_theme"
 
 /**
- * Port of web src/context/ThemeContext.tsx. Both apps now default to the device's own
- * light/dark setting when there's no saved preference yet, and remember an explicit user
- * toggle after that (SharedPreferences here, localStorage on web).
+ * Persists explicit user theme choice. Defaults to Dark ("Midnight Glass") so the
+ * preview app opens directly into the Midnight Indigo Glass theme; users can still
+ * toggle to the companion Cloud Periwinkle Frost light theme anytime.
  */
 class ThemeController(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    private val systemPrefersDark: Boolean = run {
-        val nightModeFlags = context.applicationContext.resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        nightModeFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES
-    }
 
     var isDark by mutableStateOf(
         when (prefs.getString(KEY_THEME, null)) {
             "light" -> false
             "dark" -> true
-            else -> systemPrefersDark
+            else -> true
         }
     )
         private set

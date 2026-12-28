@@ -81,8 +81,15 @@ import `in`.hiddenindia.app.data.GeoRepository
 import `in`.hiddenindia.app.data.GeoUtils
 import `in`.hiddenindia.app.network.ApiResult
 import `in`.hiddenindia.app.network.NearestEmergencyResponse
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import `in`.hiddenindia.app.ui.theme.GlassIconCircle
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.sosBackdropBrush
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
@@ -312,112 +319,50 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(sosBackdropBrush(LocalHiddenIndiaIsDark.current))
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+    ) {
         item {
-            // Top Navigation Bar with Back Button
+            // Top bar with frosted Back button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                IconButton(
+                GlassIconCircle(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
                     onClick = onBack,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .testTag("btn_sos_back")
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Text(
-                    text = "EMERGENCY SAFETY & SOS",
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.sp,
-                    color = Color(0xFFDC2626)
+                    overrideFill = Color.White.copy(alpha = 0.14f),
+                    tint = Color.White,
+                    modifier = Modifier.testTag("btn_sos_back")
                 )
-            }
-
-            // PRIMARY HIGHLIGHTED IMMEDIATE HELP BUTTON (The main button in SOS tab)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFFDC2626), Color(0xFFB91C1C), Color(0xFF991B1B))
-                        )
-                    )
-                    .border(2.dp, Color(0xFFFCA5A5), RoundedCornerShape(20.dp))
-                    .clickable {
-                        Toast.makeText(context, "Coming soon", Toast.LENGTH_SHORT).show()
-                    }
-                    .padding(vertical = 18.dp, horizontal = 20.dp)
-                    .testTag("btn_immediate_help"),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Warning,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "IMMEDIATE HELP",
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp,
-                        letterSpacing = 1.5.sp,
-                        color = Color.White
-                    )
-                }
                 Text(
-                    text = "TAP FOR RAPID EMERGENCY PROTOCOL",
-                    fontFamily = JetBrainsMono,
+                    text = "Emergency Safety",
+                    fontFamily = Inter,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.8.sp,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(top = 4.dp)
+                    fontSize = 15.sp,
+                    color = Color.White.copy(alpha = 0.90f)
                 )
             }
 
-            // SOS Header Banner
+            // Live responder banner card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFFDC2626).copy(alpha = 0.08f))
-                    .border(1.dp, Color(0xFFDC2626).copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-                    .padding(20.dp),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0x991C101C))
+                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                    .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFFDC2626).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.EmergencyShare, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(30.dp))
-                }
-                Text("24X7 EMERGENCY ASSISTANCE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp, color = Color(0xFFDC2626), modifier = Modifier.padding(top = 8.dp))
+                Text("24X7 NEARBY EMERGENCY ASSIST", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp, color = Color(0xFFFF8A8A))
                 Text("Tourist Safety & SOS Mode", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp))
                 Text(
                     "Immediate access to emergency services, police, hospital hotlines, and your real-time GPS coordinates.",
@@ -544,6 +489,7 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
                         DropdownMenu(
                             expanded = manualMenuOpen,
                             onDismissRequest = { manualMenuOpen = false },
+                            containerColor = if (LocalHiddenIndiaIsDark.current) Color(0xFF0E1224) else Color.White,
                             modifier = Modifier.heightIn(max = 360.dp)
                         ) {
                             DropdownMenuItem(text = { Text("-- National Emergency Services (Pan-India) --") }, onClick = { manualDest = null; manualMenuOpen = false })

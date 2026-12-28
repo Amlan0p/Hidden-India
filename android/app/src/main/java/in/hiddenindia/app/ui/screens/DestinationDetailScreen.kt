@@ -89,11 +89,23 @@ import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
 import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.ui.draw.shadow
 import `in`.hiddenindia.app.ui.theme.ForestGreen
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassTeal
+import `in`.hiddenindia.app.ui.theme.GlassViolet
 import `in`.hiddenindia.app.ui.theme.HeritageGold
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
 import `in`.hiddenindia.app.ui.theme.TerracottaPrimary
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.glassBorderBrush
+import `in`.hiddenindia.app.ui.theme.glassShape
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 
@@ -158,25 +170,33 @@ fun DestinationDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 80.dp)
                 .horizontalTabSwipe(
                     canSwipeLeft = selectedTabIndex < tabs.lastIndex,
                     canSwipeRight = selectedTabIndex > 0,
                     onSwipeLeft = { selectedTabIndex = (selectedTabIndex + 1).coerceAtMost(tabs.lastIndex) },
                     onSwipeRight = { selectedTabIndex = (selectedTabIndex - 1).coerceAtLeast(0) }
-                )
+                ),
+            contentPadding = PaddingValues(bottom = 210.dp)
         ) {
-            // Hero Image Header
+            // Hero Image Header — curved bottom corners so the dark faded edge bends cleanly where image ends
             item {
+                val heroBottomShape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
+                val isDarkHero = LocalHiddenIndiaIsDark.current
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp)
+                        .height(316.dp)
+                        .clip(heroBottomShape)
+                        .background(if (isDarkHero) Color(0xFF060811) else Color(0xFF0E1326))
+                        .border(
+                            width = 0.9.dp,
+                            color = if (isDarkHero) Color.White.copy(alpha = 0.14f) else Color(0x33FFFFFF),
+                            shape = heroBottomShape
+                        )
                 ) {
                     val heroThumbUrl = remember(destination.coverImage, destination.listImage) {
                         `in`.hiddenindia.app.data.ImageRepository.heroUrlFor(destination.coverImage)
@@ -194,17 +214,17 @@ fun DestinationDetailScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Dark overlay gradients
+                    // Smooth dark bottom fade following the exact rounded bottom contour
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.6f),
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.85f)
-                                    )
+                                    0.0f to Color(0x8804060D),
+                                    0.28f to Color.Transparent,
+                                    0.58f to Color(0x8505070F),
+                                    0.82f to Color(0xDC05070F),
+                                    1.0f to Color(0xF504050B)
                                 )
                             )
                     )
@@ -213,14 +233,15 @@ fun DestinationDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.5f),
-                            modifier = Modifier.size(40.dp)
+                            color = Color(0x990E142C),
+                            modifier = Modifier.size(40.dp).border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                         ) {
                             IconButton(onClick = onBack, modifier = Modifier.testTag("btn_detail_back")) {
                                 Icon(
@@ -314,7 +335,7 @@ fun DestinationDetailScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(16.dp)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 22.dp, top = 16.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -357,54 +378,93 @@ fun DestinationDetailScreen(
                 }
             }
 
-            // Quick Stats Row
+            // Quick Stats Row — curved pill-capsule matching the rounded hero contour above
             item {
-                Card(
+                val isDarkStats = LocalHiddenIndiaIsDark.current
+                val statsShape = RoundedCornerShape(32.dp)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .clip(statsShape)
+                        .background(if (isDarkStats) Color(0xE80C1020) else Color(0xF5FFFFFF))
+                        .border(1.dp, glassBorderBrush(isDarkStats, 0.95f), statsShape)
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceAround
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Best Season", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = destination.bestTimeToVisit.substringBefore("(").trim(),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TerracottaPrimary
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Budget / Day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = destination.estimatedBudgetPerDay,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ForestGreen
-                            )
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable(enabled = !isDownloading) { viewModel.toggleDownloadPack(destination.id) }
-                        ) {
-                            Text("Offline Pack", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isDownloading) "Syncing..." else if (isDownloaded) "Saved (${destination.formattedDownloadSizeMB} MB)" else "${destination.formattedDownloadSizeMB} MB",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDownloaded) ForestGreen else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        Text(
+                            "Best Season",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = destination.bestTimeToVisit.substringBefore("(").trim(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TerracottaPrimary,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.8.dp)
+                            .height(26.dp)
+                            .background(if (isDarkStats) Color.White.copy(alpha = 0.12f) else Color(0xFFD0D9F2))
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .padding(horizontal = 6.dp)
+                    ) {
+                        Text(
+                            "Budget / Day",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = destination.estimatedBudgetPerDay,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ForestGreen,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.8.dp)
+                            .height(26.dp)
+                            .background(if (isDarkStats) Color.White.copy(alpha = 0.12f) else Color(0xFFD0D9F2))
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .clickable(enabled = !isDownloading) { viewModel.toggleDownloadPack(destination.id) }
+                    ) {
+                        Text(
+                            "Offline Pack",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (isDownloading) "Syncing..." else if (isDownloaded) "Saved (${destination.formattedDownloadSizeMB} MB)" else "${destination.formattedDownloadSizeMB} MB",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDownloaded) GlassTeal else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -636,7 +696,12 @@ fun DestinationDetailScreen(
 
                             if (destination.folkloreTales.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Text("Oral Folklore & Tales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Oral Folklore & Tales",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 destination.folkloreTales.forEach { tale ->
                                     Card(
@@ -1268,40 +1333,73 @@ fun DestinationDetailScreen(
             }
         }
 
-        // Bottom Action Bar
-        Surface(
+        // Floating Glass Bubbles aligned on the right, cleanly above the floating pill dock
+        val isDark = LocalHiddenIndiaIsDark.current
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            tonalElevation = 12.dp,
-            color = MaterialTheme.colorScheme.surface
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = 16.dp, bottom = 92.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // High-contrast frosted "Ask AI" bubble
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .shadow(12.dp, RoundedCornerShape(50), spotColor = GlassBlue.copy(alpha = 0.40f))
+                    .glassShape(
+                        shape = RoundedCornerShape(50),
+                        elevated = true,
+                        overrideFill = if (isDark) Color(0xEB0E1222) else Color(0xF5FFFFFF),
+                        isDark = isDark
+                    )
+                    .clickable { onAskAi(destination) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("btn_ask_ai_destination"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Button(
-                    onClick = { onAskAi(destination) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier.weight(1f).testTag("btn_ask_ai_destination")
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = TerracottaPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ask AI", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
+                Icon(
+                    Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = if (isDark) Color(0xFFB5C7FF) else GlassBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    "Ask AI",
+                    fontFamily = Inter,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
 
-                Button(
-                    onClick = { onPlanTrip(destination) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary),
-                    modifier = Modifier.weight(1.3f).testTag("btn_plan_trip_destination")
-                ) {
-                    Text("Plan AI Trip", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
+            // Electric blue->violet gradient "Plan AI Trip" bubble
+            Row(
+                modifier = Modifier
+                    .shadow(14.dp, RoundedCornerShape(50), spotColor = GlassViolet.copy(alpha = 0.55f))
+                    .clip(RoundedCornerShape(50))
+                    .background(accentGradientBrush())
+                    .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                    .clickable { onPlanTrip(destination) }
+                    .padding(horizontal = 18.dp, vertical = 11.dp)
+                    .testTag("btn_plan_trip_destination"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    Icons.Default.Route,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    "Plan AI Trip",
+                    fontFamily = Inter,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
             }
         }
     }

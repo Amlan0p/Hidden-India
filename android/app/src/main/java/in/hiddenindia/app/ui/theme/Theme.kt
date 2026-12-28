@@ -9,15 +9,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.graphics.Color
 
-// Direct port of the :root block in the web app's src/index.css.
 private val LightColorScheme = lightColorScheme(
     primary = LightPrimary,
-    onPrimary = LightOnPrimaryContainer,
+    onPrimary = Color.White,
     primaryContainer = LightPrimaryContainer,
     onPrimaryContainer = LightOnPrimaryContainer,
     secondary = LightTertiary,
@@ -30,20 +29,21 @@ private val LightColorScheme = lightColorScheme(
     onTertiaryContainer = LightOnTertiaryContainer,
     background = LightSurface,
     onBackground = LightOnSurface,
-    surface = LightSurface,
+    surface = LightSurfaceContainer,
     onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceContainer,
+    surfaceVariant = LightSurfaceContainerHigh,
     onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceContainerLowest = LightSurface,
+    surfaceContainerLowest = Color.White,
     surfaceContainerLow = LightSurfaceContainerLow,
     surfaceContainer = LightSurfaceContainer,
     surfaceContainerHigh = LightSurfaceContainerHigh,
     surfaceContainerHighest = LightSurfaceContainerHigh,
-    outline = LightOnSurfaceVariant,
-    outlineVariant = LightOutlineVariant
+    outline = LightGlassStroke,
+    outlineVariant = LightOutlineVariant,
+    error = SosCrimson,
+    onError = Color.White
 )
 
-// Direct port of the .dark block in the web app's src/index.css — AMOLED Black + Orange Accent.
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
@@ -52,7 +52,7 @@ private val DarkColorScheme = darkColorScheme(
     secondary = DarkSecondaryOrange,
     onSecondary = DarkOnPrimary,
     secondaryContainer = DarkElevatedSurface,
-    onSecondaryContainer = DarkSecondaryOrange,
+    onSecondaryContainer = DarkOnSurface,
     tertiary = DarkTertiary,
     onTertiary = DarkOnPrimary,
     tertiaryContainer = DarkTertiaryContainer,
@@ -74,11 +74,6 @@ private val DarkColorScheme = darkColorScheme(
     onError = Color.White
 )
 
-// Exposes the app's *actual* active theme (driven by ThemeController, i.e. the user's
-// explicit light/dark toggle — see ThemeController.kt) to any composable that needs a raw
-// Color rather than a MaterialTheme.colorScheme slot. Do NOT read isSystemInDarkTheme() for
-// this purpose: the web app (and this port) ignore the OS theme entirely and remember an
-// explicit user choice instead.
 val LocalHiddenIndiaIsDark = staticCompositionLocalOf { true }
 
 @Composable
@@ -91,9 +86,8 @@ fun HiddenIndiaTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            val topBarColor = if (darkTheme) DarkBackground else LightPrimary
-            window.statusBarColor = topBarColor.toArgb()
-            window.navigationBarColor = if (darkTheme) DarkBackground.toArgb() else colorScheme.background.toArgb()
+            window.statusBarColor = Color.Transparent.toArgb()
+            window.navigationBarColor = (if (darkTheme) DarkBackground else LightSurface).toArgb()
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme

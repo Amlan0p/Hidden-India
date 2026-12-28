@@ -80,18 +80,27 @@ fun DestinationPickerSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    val isDark = `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark.current
+    val sheetBg = if (isDark) androidx.compose.ui.graphics.Color(0xFF0B0F1E) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetBg,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             // Search box
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF151C34) else MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                 Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                     BasicTextField(
                         value = query,
@@ -101,7 +110,7 @@ fun DestinationPickerSheet(
                         textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                     )
                     if (query.isEmpty()) {
-                        Text("Type destination, state, or region…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        Text("Type destination, state, or region…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                     }
                 }
             }
@@ -115,7 +124,7 @@ fun DestinationPickerSheet(
                 "${filtered.size} found",
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -126,7 +135,10 @@ fun DestinationPickerSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.background)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
                             .clickable { onSelect(dest) }
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -282,9 +294,11 @@ private fun QuickFilterDropdown(
         ) {
             Text("$label: $value", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
+        val isDark = `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark.current
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            containerColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF101528) else androidx.compose.ui.graphics.Color.White,
             modifier = Modifier.heightIn(max = 360.dp)
         ) {
             options.forEach { opt ->

@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +25,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OfflinePin
@@ -47,6 +52,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,10 +85,21 @@ import `in`.hiddenindia.app.ui.components.SmartNetworkImage
 import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.theme.ForestGreen
+import `in`.hiddenindia.app.ui.theme.GlassAmber
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassSky
+import `in`.hiddenindia.app.ui.theme.GlassTeal
+import `in`.hiddenindia.app.ui.theme.GlassViolet
+import `in`.hiddenindia.app.ui.theme.Gold
 import `in`.hiddenindia.app.ui.theme.HeritageGold
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
 import `in`.hiddenindia.app.ui.theme.TerracottaPrimary
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.glassBorderBrush
+import `in`.hiddenindia.app.ui.theme.glassFillColor
 import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
@@ -259,64 +278,164 @@ fun ItineraryResultScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+    val isDark = LocalHiddenIndiaIsDark.current
+    val heroAccent = remember(destinationData?.category) {
+        itineraryCategoryAccent(destinationData?.category.orEmpty())
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Sleek smoked-glass header bar with circular glass action buttons
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (isDark) Color(0xE005070E) else Color(0xF0FFFFFF))
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_itinerary_back")) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TerracottaPrimary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(glassFillColor(isDark, elevated = true))
+                            .border(0.8.dp, glassBorderBrush(isDark, 0.9f), CircleShape)
+                            .clickable(onClick = onBack)
+                            .testTag("btn_itinerary_back"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("${plan.destinationName}, ${plan.state}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("${plan.days}-Day Curated Journey • ${plan.budgetStyle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "${plan.destinationName}, ${plan.state}",
+                            fontFamily = PlayfairDisplay,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${plan.days}-Day Curated Journey • ${plan.budgetStyle}",
+                            fontFamily = Inter,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { authViewModel.saveItineraryToAccount(plan) },
-                        enabled = !isSaving && !isSaved,
-                        modifier = Modifier.testTag("btn_itinerary_save")
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSaved) HeritageGold.copy(alpha = if (isDark) 0.22f else 0.16f)
+                                else glassFillColor(isDark, elevated = true)
+                            )
+                            .border(
+                                0.8.dp,
+                                if (isSaved) HeritageGold.copy(alpha = 0.65f) else Color.White.copy(alpha = if (isDark) 0.18f else 0.3f),
+                                CircleShape
+                            )
+                            .clickable(enabled = !isSaving && !isSaved) { authViewModel.saveItineraryToAccount(plan) }
+                            .testTag("btn_itinerary_save"),
+                        contentAlignment = Alignment.Center
                     ) {
                         if (isSaving) {
-                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = TerracottaPrimary)
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = if (isDark) Color.White else TerracottaPrimary
+                            )
                         } else {
                             Icon(
                                 imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isSaved) "Saved to your trips" else "Save to your trips",
-                                tint = if (isSaved) HeritageGold else TerracottaPrimary
+                                tint = if (isSaved) HeritageGold else if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
-                    IconButton(
-                        onClick = { viewModel.toggleDownloadPack(plan.destinationId) },
-                        enabled = !isDownloaded,
-                        modifier = Modifier.testTag("btn_itinerary_offline")
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isDownloaded) GlassTeal.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                else glassFillColor(isDark, elevated = true)
+                            )
+                            .border(
+                                0.8.dp,
+                                if (isDownloaded) GlassTeal.copy(alpha = 0.65f) else Color.White.copy(alpha = if (isDark) 0.18f else 0.3f),
+                                CircleShape
+                            )
+                            .clickable(enabled = !isDownloaded) { viewModel.toggleDownloadPack(plan.destinationId) }
+                            .testTag("btn_itinerary_offline"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            if (isDownloaded) Icons.Default.Check else Icons.Default.OfflinePin,
+                            imageVector = if (isDownloaded) Icons.Default.Check else Icons.Default.OfflinePin,
                             contentDescription = if (isDownloaded) "Saved to Offline Vault" else "Save to Offline Vault",
-                            tint = if (isDownloaded) ForestGreen else TerracottaPrimary
+                            tint = if (isDownloaded) GlassTeal else if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = {
-                        val shareText = "Hidden India Itinerary for ${plan.destinationName} (${plan.days} Days):\n\n${plan.summary}\n\nTotal Estimated Cost: ${plan.totalCost}"
-                        val sendIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                            type = "text/plain"
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, "Share Itinerary"))
-                    }) {
-                        Icon(Icons.Default.Share, contentDescription = "Share", tint = TerracottaPrimary)
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(glassFillColor(isDark, elevated = true))
+                            .border(0.8.dp, Color.White.copy(alpha = if (isDark) 0.18f else 0.3f), CircleShape)
+                            .clickable {
+                                val shareText = "Hidden India Itinerary for ${plan.destinationName} (${plan.days} Days):\n\n${plan.summary}\n\nTotal Estimated Cost: ${plan.totalCost}"
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share Itinerary"))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share",
+                            tint = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }
+
+            HorizontalDivider(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                thickness = 0.8.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFD6DEF5)
+            )
         }
 
         val actualDays = plan.dayPlans.size
@@ -326,7 +445,6 @@ fun ItineraryResultScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
                 .horizontalTabSwipe(
                     enabled = plan.dayPlans.size > 1,
                     canSwipeLeft = selectedDayIndex < plan.dayPlans.lastIndex,
@@ -338,9 +456,10 @@ fun ItineraryResultScreen(
                         plan.dayPlans.getOrNull(selectedDayIndex - 1)?.let { selectedDay = it.dayNumber }
                     }
                 ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Destination Hero Cover with key location details
+            // Destination Hero Cover — matches DestinationCard ambient glow & progressive bottom-black fade
             if (destinationData != null) {
                 item {
                     val heroThumbUrl = remember(destinationData.coverImage, destinationData.listImage) {
@@ -348,150 +467,290 @@ fun ItineraryResultScreen(
                             ?.takeIf { it.isNotBlank() }
                             ?: destinationData.listImage
                     }
+                    val cardShape = RoundedCornerShape(26.dp)
+                    val budgetLabel = destinationData.estimatedBudgetPerDay.trim().let {
+                        if (it.isBlank()) ""
+                        else if (it.contains("/")) it.replace(" / ", "/") else "$it/day"
+                    }
+                    val bestTime = destinationData.bestTimeToVisit.substringBefore("(").trim()
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
-                            .height(210.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .shadow(
+                                elevation = if (isDark) 20.dp else 12.dp,
+                                shape = cardShape,
+                                ambientColor = heroAccent.copy(alpha = if (isDark) 0.55f else 0.25f),
+                                spotColor = heroAccent.copy(alpha = if (isDark) 0.65f else 0.30f)
+                            )
+                            .clip(cardShape)
+                            .background(if (isDark) Color(0xFF060811) else Color(0xFF0E1326))
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        heroAccent.copy(alpha = if (isDark) 0.55f else 0.42f),
+                                        Color.White.copy(alpha = 0.22f),
+                                        GlassViolet.copy(alpha = if (isDark) 0.26f else 0.14f),
+                                        heroAccent.copy(alpha = if (isDark) 0.18f else 0.10f)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(900f, 900f)
+                                ),
+                                shape = cardShape
+                            )
                             .clickable { onViewDestination(plan.destinationId) }
                     ) {
-                        SmartNetworkImage(
-                            url = heroThumbUrl,
-                            fallbackUrl = destinationData.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
-                            previewUrl = destinationData.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
-                            query = destinationData.name,
-                            category = destinationData.category,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.25f),
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.85f)
-                                        )
-                                    )
-                                )
-                        )
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (destinationData.state.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color.Black.copy(alpha = 0.55f)
-                                ) {
-                                    Text(
-                                        text = destinationData.state.uppercase(),
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.sp,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (destinationData.category.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = TerracottaPrimary.copy(alpha = 0.92f)
-                                ) {
-                                    Text(
-                                        text = destinationData.category.uppercase(),
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .height(258.dp)
                         ) {
-                            Text(
-                                text = destinationData.name,
-                                fontFamily = PlayfairDisplay,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 26.sp,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            SmartNetworkImage(
+                                url = heroThumbUrl,
+                                fallbackUrl = destinationData.coverImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                                previewUrl = destinationData.listImage.takeIf { it.isNotBlank() && it != heroThumbUrl },
+                                query = destinationData.name,
+                                category = destinationData.category,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
-                            if (destinationData.tagline.isNotBlank()) {
-                                Text(
-                                    text = destinationData.tagline,
-                                    fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Subtle ambient category light leak blooming from top-left
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                heroAccent.copy(alpha = 0.20f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(120f, 70f),
+                                            radius = 520f
+                                        )
+                                    )
+                            )
+
+                            // Smooth cinematic black fade melting bottom photo into dark smoked layer
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color(0x4D04060D),
+                                            0.28f to Color.Transparent,
+                                            0.50f to Color(0x9405070F),
+                                            0.72f to Color(0xE605070F),
+                                            1.0f to Color(0xFA030408)
+                                        )
+                                    )
+                            )
+
+                            // Subtle secondary accent glow inside lower-right corner
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                heroAccent.copy(alpha = 0.14f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(920f, 780f),
+                                            radius = 460f
+                                        )
+                                    )
+                            )
+
+                            // Top floating smoked-glass badges
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val bestTime = destinationData.bestTimeToVisit.substringBefore("(").trim()
-                                if (bestTime.isNotBlank()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Schedule,
-                                            contentDescription = null,
-                                            tint = HeritageGold,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = bestTime,
-                                            fontFamily = JetBrainsMono,
-                                            fontSize = 10.sp,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            maxLines = 1
-                                        )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (destinationData.category.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color(0xA6080B18))
+                                                .border(0.8.dp, heroAccent.copy(alpha = 0.50f), RoundedCornerShape(50))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(heroAccent)
+                                            )
+                                            Text(
+                                                text = destinationData.category,
+                                                fontFamily = Inter,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                    if (destinationData.state.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color(0x9E080B18))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.LocationOn,
+                                                contentDescription = null,
+                                                tint = heroAccent,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = destinationData.state,
+                                                fontFamily = Inter,
+                                                fontWeight = FontWeight.Medium,
+                                                fontSize = 11.sp,
+                                                color = Color.White
+                                            )
+                                        }
                                     }
                                 }
-                                if (destinationData.estimatedBudgetPerDay.isNotBlank()) {
+
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0x9E080B18))
+                                        .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(
-                                        text = destinationData.estimatedBudgetPerDay,
-                                        fontFamily = JetBrainsMono,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = HeritageGold,
-                                        maxLines = 1
+                                        text = "Guide",
+                                        fontFamily = Inter,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 10.5.sp,
+                                        color = Color.White
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowForward,
+                                        contentDescription = "Open guide",
+                                        tint = heroAccent,
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
-                                if (destinationData.places.isNotEmpty()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Place,
-                                            contentDescription = null,
-                                            tint = TerracottaPrimary,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text(
-                                            text = "${destinationData.places.size} Spots",
-                                            fontFamily = JetBrainsMono,
-                                            fontSize = 10.sp,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            maxLines = 1
-                                        )
+                            }
+
+                            // Bottom editorial content sitting cleanly over the darkened fade
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 15.dp)
+                            ) {
+                                Text(
+                                    text = destinationData.name,
+                                    fontFamily = PlayfairDisplay,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 29.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (destinationData.tagline.isNotBlank()) {
+                                    Text(
+                                        text = destinationData.tagline,
+                                        fontFamily = Inter,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        color = Color(0xFFD9E0F7),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (bestTime.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color(0x8C101526))
+                                                .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Schedule,
+                                                contentDescription = null,
+                                                tint = Gold,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = bestTime,
+                                                fontFamily = JetBrainsMono,
+                                                fontSize = 9.5.sp,
+                                                color = Color.White.copy(alpha = 0.94f),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    if (budgetLabel.isNotBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Gold.copy(alpha = 0.16f))
+                                                .border(0.7.dp, Gold.copy(alpha = 0.42f), RoundedCornerShape(50))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = budgetLabel,
+                                                fontFamily = JetBrainsMono,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Gold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    if (destinationData.places.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(GlassBlue.copy(alpha = 0.18f))
+                                                .border(0.7.dp, GlassBlue.copy(alpha = 0.42f), RoundedCornerShape(50))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Place,
+                                                contentDescription = null,
+                                                tint = Color(0xFF93B8FF),
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = "${destinationData.places.size} Spots",
+                                                fontFamily = JetBrainsMono,
+                                                fontSize = 9.5.sp,
+                                                color = Color.White.copy(alpha = 0.95f),
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -503,75 +762,360 @@ fun ItineraryResultScreen(
             // Notice if requested days exceeds available content
             if (requestedDays > actualDays) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(GlassAmber.copy(alpha = if (isDark) 0.12f else 0.10f))
+                            .border(0.8.dp, GlassAmber.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = GlassAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "${plan.destinationName} has content for nearly $actualDays day${if (actualDays > 1) "s" else ""}, so this screen shows content for only $actualDays day${if (actualDays > 1) "s" else ""}.",
+                            fontFamily = Inter,
+                            fontSize = 11.5.sp,
+                            color = if (isDark) Color(0xFFFDE6B8) else MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
+
+            // Redesigned Trip Snapshot — sleek boarding-pass glass layout (zero uneven nested boxes)
+            item {
+                val panelShape = RoundedCornerShape(22.dp)
+                val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE0E6F7)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(panelShape)
+                        .background(if (isDark) Color(0xE80A0D18) else Color(0xF8FFFFFF))
+                        .border(1.dp, glassBorderBrush(isDark, 0.95f), panelShape)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header eyebrow
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(GlassBlue)
+                        )
+                        Text(
+                            text = "TRIP SNAPSHOT",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.9.sp,
+                            color = if (isDark) Color(0xFFB3C4FF) else GlassBlue
+                        )
+                    }
+
+                    // Row 1: Full-width Destination row so long state names fit cleanly
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(GlassBlue.copy(alpha = if (isDark) 0.18f else 0.12f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = GlassBlue,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${plan.destinationName} has content for nearly $actualDays day${if (actualDays > 1) "s" else ""}, so this screen shows content for only $actualDays day${if (actualDays > 1) "s" else ""}.",
+                                text = "DESTINATION",
                                 fontFamily = JetBrainsMono,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 16.sp
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.6.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${plan.destinationName}, ${plan.state}",
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                                color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
-            }
 
-            // Trip Parameters card (port of web's "Trip Parameters" grid — missing natively before)
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Schedule, contentDescription = null, tint = TerracottaPrimary, modifier = Modifier.size(18.dp))
-                            Text("  Trip Parameters", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
+
+                    // Row 2: Perfectly balanced 2-column Duration | Budget row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(GlassViolet.copy(alpha = if (isDark) 0.18f else 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = GlassViolet,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "DURATION",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 0.6.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "$actualDays ${if (actualDays == 1) "Day" else "Days"}, ${if (actualDays > 1) actualDays - 1 else 0} Nights",
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TripParam("DESTINATION", "${plan.destinationName}, ${plan.state}", Modifier.weight(1f))
-                            TripParam("DURATION", "$actualDays Days, ${if (actualDays > 1) actualDays - 1 else 0} Nights", Modifier.weight(1f))
+
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .width(0.8.dp)
+                                .height(30.dp)
+                                .background(dividerColor)
+                        )
+
+                        Row(
+                            modifier = Modifier.weight(0.9f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(GlassAmber.copy(alpha = if (isDark) 0.18f else 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = GlassAmber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "BUDGET",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 0.6.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = plan.budgetStyle,
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TripParam("BUDGET", plan.budgetStyle, Modifier.weight(1f))
-                            TripParam("INTERESTS", plan.interests.joinToString(", "), Modifier.weight(1f))
+                    }
+
+                    HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
+
+                    // Row 3: Clean pill chips for Interests
+                    val interestList = plan.interests.filter { it.isNotBlank() }.ifEmpty { listOf("Curated Mix") }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            text = "FOCUS",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                        interestList.forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(GlassTeal.copy(alpha = if (isDark) 0.14f else 0.10f))
+                                    .border(0.7.dp, GlassTeal.copy(alpha = if (isDark) 0.36f else 0.28f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = tag,
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp,
+                                    color = if (isDark) Color(0xFFD6FFF8) else Color(0xFF0F766E),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Summary Card
+            // Redesigned AI Summary Card — luminous violet/indigo ambient top rim + emerald Est. pill
             item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
+                val summaryShape = RoundedCornerShape(22.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = if (isDark) 14.dp else 8.dp,
+                            shape = summaryShape,
+                            ambientColor = GlassViolet.copy(alpha = if (isDark) 0.28f else 0.12f),
+                            spotColor = GlassBlue.copy(alpha = if (isDark) 0.24f else 0.10f)
+                        )
+                        .clip(summaryShape)
+                        .background(if (isDark) Color(0xE80C1020) else Color(0xF8FFFFFF))
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    GlassBlue.copy(alpha = if (isDark) 0.45f else 0.30f),
+                                    GlassViolet.copy(alpha = if (isDark) 0.38f else 0.24f),
+                                    Color.White.copy(alpha = if (isDark) 0.12f else 0.40f)
+                                ),
+                                start = Offset(0f, 0f),
+                                end = Offset(900f, 500f)
+                            ),
+                            shape = summaryShape
+                        )
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = HeritageGold.copy(alpha = 0.2f)) {
-                            Text("AI GENERATED PLAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TerracottaPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    // Subtle localized indigo-violet glow at top-left
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        GlassViolet.copy(alpha = if (isDark) 0.14f else 0.07f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(100f, 40f),
+                                    radius = 420f
+                                )
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(accentGradientBrush())
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "AI CURATED PLAN",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp,
+                                    color = Color.White
+                                )
+                            }
+
+                            if (plan.totalCost.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(GlassTeal.copy(alpha = if (isDark) 0.16f else 0.12f))
+                                        .border(0.8.dp, GlassTeal.copy(alpha = 0.48f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(GlassTeal)
+                                    )
+                                    Text(
+                                        text = "Est. ${plan.totalCost}",
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) GlassTeal else Color(0xFF0F766E)
+                                    )
+                                }
+                            }
                         }
-                        if (plan.totalCost.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("Est: ${plan.totalCost}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ForestGreen)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(plan.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 20.sp)
+
+                        HorizontalDivider(
+                            thickness = 0.8.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE0E6F7)
+                        )
+
+                        Text(
+                            text = plan.summary,
+                            fontFamily = Inter,
+                            fontSize = 13.5.sp,
+                            color = if (isDark) Color(0xFFD2DAF5) else Color(0xFF2B3452),
+                            lineHeight = 21.sp
+                        )
                     }
                 }
             }
@@ -721,9 +1265,22 @@ fun ItineraryResultScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(80.dp)) }
         }
     }
+}
+
+private fun itineraryCategoryAccent(category: String): Color = when (category.trim().lowercase()) {
+    "heritage" -> Gold
+    "nature" -> GlassSky
+    "spiritual" -> GlassAmber
+    "food" -> GlassTeal
+    "beaches" -> Color(0xFF38BDF8)
+    "mountains" -> Color(0xFF818CF8)
+    "adventure" -> Color(0xFFFB7185)
+    "culture" -> Color(0xFFA78BFA)
+    "offbeat" -> Color(0xFF34D399)
+    "wildlife" -> Color(0xFFA3E635)
+    else -> GlassBlue
 }
 
 private fun matchesName(a: String, b: String, town: String = ""): Boolean {
@@ -743,9 +1300,62 @@ private fun matchesName(a: String, b: String, town: String = ""): Boolean {
 }
 
 @Composable
-private fun TripParam(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(label, fontFamily = JetBrainsMono, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), letterSpacing = 0.5.sp)
-        Text(value, fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
+private fun TripParamTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .clip(tileShape)
+            .background(if (isDark) Color(0xFF101526) else Color(0xFFF1F4FE))
+            .border(
+                width = 0.8.dp,
+                color = if (isDark) accent.copy(alpha = 0.24f) else Color(0xFFD2DAF4),
+                shape = tileShape
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = if (isDark) 0.18f else 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontFamily = JetBrainsMono,
+                fontSize = 8.5.sp,
+                letterSpacing = 0.6.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = if (isDark) Color(0xFFF0F3FF) else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 15.sp
+            )
+        }
     }
 }
+

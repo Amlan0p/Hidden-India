@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,9 +50,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,42 +60,57 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.hiddenindia.app.data.ChatHistoryRepository
 import `in`.hiddenindia.app.data.LocalConversation
 import `in`.hiddenindia.app.data.MessageSender
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassIconCircle
+import `in`.hiddenindia.app.ui.theme.GlassViolet
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
-import `in`.hiddenindia.app.ui.theme.LightTertiary
-import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
+import `in`.hiddenindia.app.ui.theme.accentDiagonalBrush
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.glassPanel
+import `in`.hiddenindia.app.ui.theme.glassShape
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 
 private val ALL_INDIA_SUGGESTIONS = listOf(
-    "What should I see in Jaipur?",
-    "Tell me about street food in Kolkata.",
-    "What are some hidden places in Kerala?",
-    "What should I do in Port Blair?",
-    "What are the most tranquil stepwells across India?"
+    "Plan a peaceful trip",
+    "Best time to visit",
+    "Street food in Kolkata",
+    "Hidden gems in Kerala",
+    "Tranquil stepwells in India"
 )
 
 /**
- * Port of web src/pages/AskThePlacePage.tsx. This client only keeps one flat chat stream
- * (see MainViewModel.chatMessages) rather than the web app's per-destination conversation
- * history store, so "History" is a stub for now — the destination selector and "New Chat"
- * are real and wired to actual view-model state.
+ * Full-bleed Midnight AMOLED Glass AI Travel Assistant matching the inspiration design:
+ * - Clean full-bleed header with glowing AI avatar, subtitle, History & New Chat circles
+ * - Compact destination scope selector pill
+ * - Right-aligned electric blue->violet gradient user bubbles & left-aligned smoked glass AI cards
+ * - Horizontal quick-suggestion glass pills hovering right above a floating glass pill composer
  */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AskPlaceScreen(
     viewModel: MainViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalHiddenIndiaIsDark.current
     val messages by viewModel.chatMessages.collectAsState()
     val destination by viewModel.selectedDestination.collectAsState()
     val allDestinations by viewModel.allDestinations.collectAsState()
@@ -110,7 +125,6 @@ fun AskPlaceScreen(
     var showHistorySheet by remember { mutableStateOf(false) }
     var conversationToDelete by remember { mutableStateOf<LocalConversation?>(null) }
     val listState = rememberLazyListState()
-    val context = LocalContext.current
 
     val density = LocalDensity.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
@@ -121,228 +135,152 @@ fun AskPlaceScreen(
 
     val suggestions = if (destination != null) {
         listOf(
-            "What's the hidden legend of ${destination?.name}?",
-            "Where can I eat traditional food under ₹300 in ${destination?.name}?",
-            "What should I visit before sunset in ${destination?.name}?",
-            "What local customs and etiquette should I know?",
-            "I only have 3 hours. What should I do in ${destination?.name}?"
+            "Hidden legend of ${destination?.name}",
+            "Food under ₹300 in ${destination?.name}",
+            "Sunset spots in ${destination?.name}",
+            "Local etiquette tips",
+            "3-hour plan for ${destination?.name}"
         )
     } else ALL_INDIA_SUGGESTIONS
 
-    Column(
+    val topCurtain = if (isDark) {
+        Brush.verticalGradient(
+            0.00f to Color(0xFC000000),
+            0.62f to Color(0xEB000000),
+            0.82f to Color(0x8A000000),
+            1.00f to Color.Transparent
+        )
+    } else {
+        Brush.verticalGradient(
+            0.00f to Color(0xFCEBF0FD),
+            0.62f to Color(0xEBEBF0FD),
+            0.82f to Color(0x8AEBF0FD),
+            1.00f to Color.Transparent
+        )
+    }
+    val bottomCurtain = if (isDark) {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.24f to Color(0x70020308),
+            0.52f to Color(0xCC000000),
+            0.78f to Color(0xF0000000),
+            1.00f to Color(0xFC000000)
+        )
+    } else {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.24f to Color(0x70EDF1FC),
+            0.52f to Color(0xCCEDF1FC),
+            0.78f to Color(0xF0EDF1FC),
+            1.00f to Color(0xFCEDF1FC)
+        )
+    }
+    val bottomMist = if (isDark) {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.50f to Color(0x1E3B4CCA),
+            1.00f to Color(0x0A000000)
+        )
+    } else {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.50f to Color(0x24FFFFFF),
+            1.00f to Color(0x30FFFFFF)
+        )
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.ime)
     ) {
-        // Sticky sub-bar: Back, History, Location selector, New Chat
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
-                .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f, fill = false),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .testTag("btn_ask_place_back")
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                        .clickable {
-                            viewModel.loadChatHistory()
-                            showHistorySheet = true
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                        .testTag("btn_chat_history"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = "History", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    Text(" History", fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                }
-
-                Box(modifier = Modifier.weight(1f, fill = false)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                            .clickable { locationMenuOpen = true }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                            .testTag("chat_location_selector"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = destination?.let { "${it.name}, ${it.state}" } ?: "\uD83C\uDDEE\uD83C\uDDF3 All India",
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = locationMenuOpen,
-                        onDismissRequest = { locationMenuOpen = false },
-                        modifier = Modifier.heightIn(max = 360.dp)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("\uD83C\uDDEE\uD83C\uDDF3 All India (Pan-India Travel)") },
-                            onClick = { viewModel.selectedDestination.value = null; locationMenuOpen = false }
-                        )
-                        allDestinations.forEach { dest ->
-                            DropdownMenuItem(
-                                text = { Text("${dest.name}, ${dest.state}") },
-                                onClick = { viewModel.selectedDestination.value = dest; locationMenuOpen = false }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable { viewModel.startNewChat() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
-                Text(" New Chat", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1, softWrap = false)
-            }
-        }
-
-        // Conversation title
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = destination?.let { "${it.name}, ${it.state}" } ?: "India Travel & Heritage Assistant",
-                fontFamily = PlayfairDisplay,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Text(
-                text = destination?.tagline?.ifBlank { null } ?: "Ask about architecture, regional culinary traditions, stepwells, or verified route tips.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 2.dp)
-            )
-        }
-
-        // Chat Message Stream
+        // ---- Full-height Chat Message Stream (flows smoothly behind both top & bottom progressive blur curtains) ----
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(top = 128.dp, bottom = 206.dp, start = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(messages, key = { it.id }) { msg ->
                 val isUser = msg.sender == MessageSender.USER
-                Column(
-                    modifier = Modifier.fillMaxWidth(0.88f),
-                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Top
                 ) {
                     if (!isUser) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            }
-                            Text("  Guide AI", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp, end = 9.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(accentDiagonalBrush())
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         }
                     }
+
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomStart = if (isUser) 20.dp else 6.dp,
+                        bottomEnd = if (isUser) 6.dp else 20.dp
+                    )
                     Box(
                         modifier = Modifier
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 16.dp, topEnd = 16.dp,
-                                    bottomStart = if (isUser) 16.dp else 4.dp,
-                                    bottomEnd = if (isUser) 4.dp else 16.dp
-                                )
+                            .fillMaxWidth(if (isUser) 0.78f else 0.86f)
+                            .then(
+                                if (isUser) Modifier
+                                    .shadow(10.dp, bubbleShape, spotColor = GlassViolet.copy(alpha = 0.45f))
+                                    .clip(bubbleShape)
+                                    .background(accentGradientBrush())
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.24f), bubbleShape)
+                                else Modifier.glassShape(shape = bubbleShape, elevated = true, isDark = isDark)
                             )
-                            .background(if (isUser) LightTertiary else MaterialTheme.colorScheme.surface)
-                            .then(if (!isUser) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)) else Modifier)
-                            .padding(14.dp)
+                            .padding(horizontal = 15.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = if (isUser) msg.text else remember(msg.text) { cleanChatText(msg.text) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
-                            lineHeight = 21.sp
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                }
-            }
-
-            if (messages.size <= 2) {
-                item {
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.forEach { chip ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(50))
-                                    .clickable(enabled = !isLoading) {
-                                        lastQuestion = chip
-                                        viewModel.sendChatMessage(chip)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Text(chip, fontFamily = JetBrainsMono, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
                     }
                 }
             }
 
             if (isLoading) {
                 item {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 9.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(accentDiagonalBrush()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        }
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .glassShape(shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp), elevated = true, isDark = isDark)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("chat_typing_indicator"),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                            Text("  Thinking…", fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.tertiary)
+                            Text("Thinking…", fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -352,19 +290,22 @@ fun AskPlaceScreen(
                 item {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth(0.9f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .fillMaxWidth(0.92f)
+                            .glassPanel(
+                                cornerRadius = 18.dp,
+                                overrideFill = Color(0xFFEF4444).copy(alpha = 0.16f),
+                                isDark = isDark
+                            )
                             .padding(14.dp)
                     ) {
-                        Text(chatError ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(chatError ?: "", fontFamily = Inter, fontSize = 12.sp, color = Color(0xFFFFA3A3))
                         if (lastQuestion.isNotBlank()) {
                             Text(
                                 "Retry",
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold,
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier
                                     .padding(top = 8.dp)
                                     .clickable { viewModel.sendChatMessage(lastQuestion) }
@@ -374,195 +315,348 @@ fun AskPlaceScreen(
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(4.dp)) }
         }
 
-        // Input bar
-        Row(
+        // ---- Floating Top Header with Progressive Fade Curtain Underneath ----
+        Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
-                .padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(topCurtain)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(bottom = 26.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = !isLoading) {
-                        val chip = suggestions.random()
-                        lastQuestion = chip
-                        viewModel.sendChatMessage(chip)
-                    },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add suggested prompt", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    GlassIconCircle(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        isDark = isDark,
+                        modifier = Modifier.testTag("btn_ask_place_back")
+                    )
 
-            BasicTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                enabled = !isLoading,
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp)
-                    .testTag("chat_input_field"),
-                decorationBox = { innerTextField ->
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        contentAlignment = Alignment.CenterStart
+                        modifier = Modifier
+                            .size(40.dp)
+                            .shadow(10.dp, CircleShape, spotColor = GlassViolet.copy(alpha = 0.6f))
+                            .clip(CircleShape)
+                            .background(accentDiagonalBrush())
+                            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (inputText.isEmpty()) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AI Travel Assistant",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = destination?.let { "Ask about ${it.name}..." } ?: "Ask about any place, food, or history in India...",
-                                fontSize = 13.sp,
-                                style = TextStyle(
-                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                text = destination?.let { "Focused on ${it.name}" } ?: "Your travel buddy in India",
+                                fontFamily = Inter,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(11.dp)
+                            )
                         }
-                        innerTextField()
                     }
                 }
-            )
 
-            val canSend = inputText.isNotBlank() && !isLoading
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconCircle(
+                        icon = Icons.Filled.History,
+                        contentDescription = "History",
+                        onClick = {
+                            viewModel.loadChatHistory()
+                            showHistorySheet = true
+                        },
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        isDark = isDark,
+                        modifier = Modifier.testTag("btn_chat_history")
+                    )
+                    GlassIconCircle(
+                        icon = Icons.Filled.Add,
+                        contentDescription = "New Chat",
+                        onClick = { viewModel.startNewChat() },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        tint = Color.White,
+                        overrideFill = GlassBlue.copy(alpha = 0.85f),
+                        isDark = true
+                    )
+                }
+            }
+
+            // Compact Context / Location Scope Pill
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(enabled = canSend) {
-                        val text = inputText
-                        inputText = ""
-                        lastQuestion = text
-                        viewModel.sendChatMessage(text)
-                    }
-                    .testTag("btn_send_chat"),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                } else {
-                    Icon(
-                        Icons.Filled.Send,
-                        contentDescription = "Send",
-                        tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp)
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .glassShape(shape = RoundedCornerShape(50), elevated = false, isDark = isDark)
+                            .clickable { locationMenuOpen = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("chat_location_selector"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = destination?.let { "${it.name}, ${it.state}" } ?: "All India",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                    }
+                    DropdownMenu(
+                        expanded = locationMenuOpen,
+                        onDismissRequest = { locationMenuOpen = false },
+                        containerColor = if (isDark) Color(0xFF0E1224) else Color.White,
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All India (Pan-India Travel)") },
+                            onClick = { viewModel.selectedDestination.value = null; locationMenuOpen = false }
+                        )
+                        allDestinations.forEach { dest ->
+                            DropdownMenuItem(
+                                text = { Text("${dest.name}, ${dest.state}") },
+                                onClick = { viewModel.selectedDestination.value = dest; locationMenuOpen = false }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+            }
+        }
+
+        // ---- Bottom Progressive Blur/Fade Curtain + Floating Suggestions & Composer ----
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(bottomCurtain)
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(bottomMist)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(top = 24.dp, bottom = 88.dp)
+            ) {
+                // Quick Suggestions Pill Strip hovering over the blurred stream
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(suggestions) { chip ->
+                        Box(
+                            modifier = Modifier
+                                .glassShape(shape = RoundedCornerShape(50), elevated = true, isDark = isDark)
+                                .clickable(enabled = !isLoading) {
+                                    lastQuestion = chip
+                                    viewModel.sendChatMessage(chip)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                chip,
+                                fontFamily = Inter,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Floating Glass Pill Composer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .glassShape(shape = RoundedCornerShape(50), elevated = true, isDark = isDark)
+                        .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .clickable(enabled = !isLoading) {
+                                val chip = suggestions.random()
+                                lastQuestion = chip
+                                viewModel.sendChatMessage(chip)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Suggest prompt", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(17.dp))
+                    }
+
+                    BasicTextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        enabled = !isLoading,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = TextStyle(
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp)
+                            .testTag("chat_input_field"),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (inputText.isEmpty()) {
+                                    Text(
+                                        text = destination?.let { "Ask about ${it.name}..." } ?: "Ask anything about India...",
+                                        fontFamily = Inter,
+                                        fontSize = 14.sp,
+                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
                     )
+
+                    val canSend = inputText.isNotBlank() && !isLoading
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (canSend) Modifier.background(accentGradientBrush())
+                                else Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                            .clickable(enabled = canSend) {
+                                val text = inputText
+                                inputText = ""
+                                lastQuestion = text
+                                viewModel.sendChatMessage(text)
+                            }
+                            .testTag("btn_send_chat"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Icon(
+                                Icons.Filled.Send,
+                                contentDescription = "Send",
+                                tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
+    // ---- Conversation History Bottom Sheet ----
     if (showHistorySheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = if (isDark) Color(0xFF0C1020) else Color(0xFFF3F6FE)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 32.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(
-                            text = "Conversation History",
-                            fontFamily = PlayfairDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "AI travel conversations on this device",
-                            fontFamily = JetBrainsMono,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("Conversation History", fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Saved AI chats on this device", fontFamily = Inter, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(
-                        onClick = { showHistorySheet = false },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    GlassIconCircle(icon = Icons.Filled.Close, contentDescription = "Close", onClick = { showHistorySheet = false }, size = 34.dp, iconSize = 16.dp, isDark = isDark)
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(10.dp))
                 if (chatHistory.isEmpty()) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp, horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.Filled.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
-                            )
+                            Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(26.dp))
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "No conversations yet",
-                            fontFamily = PlayfairDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Your AI travel conversations will appear here.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("No conversations yet", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Your AI travel chats will appear here.", fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(chatHistory, key = { it.id }) { conv ->
@@ -570,15 +664,11 @@ fun AskPlaceScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                        else MaterialTheme.colorScheme.surface
-                                    )
-                                    .border(
-                                        width = if (isCurrent) 1.5.dp else 1.dp,
-                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                        shape = RoundedCornerShape(16.dp)
+                                    .glassPanel(
+                                        cornerRadius = 18.dp,
+                                        elevated = isCurrent,
+                                        overrideFill = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else null,
+                                        isDark = isDark
                                     )
                                     .clickable {
                                         viewModel.selectConversation(conv.id)
@@ -590,52 +680,15 @@ fun AskPlaceScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (isCurrent) {
-                                            Text(
-                                                text = "ACTIVE • ",
-                                                fontFamily = JetBrainsMono,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                            Text("ACTIVE • ", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                                         }
-                                        Text(
-                                            text = conv.title,
-                                            fontFamily = PlayfairDisplay,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Text(conv.title, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = conv.destinationName,
-                                        fontFamily = JetBrainsMono,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${ChatHistoryRepository.formatTimestamp(conv.updatedAt)} · ${conv.messages.size} messages",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Text(conv.destinationName, fontFamily = JetBrainsMono, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                    Text("${ChatHistoryRepository.formatTimestamp(conv.updatedAt)} · ${conv.messages.size} messages", fontFamily = Inter, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                                 }
-
-                                IconButton(
-                                    onClick = { conversationToDelete = conv },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.DeleteOutline,
-                                        contentDescription = "Delete",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                IconButton(onClick = { conversationToDelete = conv }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -649,43 +702,21 @@ fun AskPlaceScreen(
         val target = conversationToDelete!!
         AlertDialog(
             onDismissRequest = { conversationToDelete = null },
-            title = {
-                Text(
-                    text = "Delete Conversation?",
-                    fontFamily = PlayfairDisplay,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Are you sure you want to delete \"${target.title}\"? This action cannot be undone.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
+            containerColor = if (isDark) Color(0xFF10152A) else Color.White,
+            title = { Text("Delete Conversation?", fontFamily = Inter, fontWeight = FontWeight.Bold) },
+            text = { Text("Delete \"${target.title}\"? This cannot be undone.", fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteConversation(target.id)
-                        conversationToDelete = null
-                    }
-                ) {
+                TextButton(onClick = { viewModel.deleteConversation(target.id); conversationToDelete = null }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { conversationToDelete = null }) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { conversationToDelete = null }) { Text("Cancel") }
             }
         )
     }
 }
 
-/**
- * The chat bubble shows plain text, so strip any markdown a model may still emit
- * (**bold**, *italic*, # headings, `code`, links) and normalise list markers to "• ".
- */
 internal fun cleanChatText(input: String): String {
     var t = input.replace("\r", "")
     t = Regex("```[a-zA-Z]*\\n?([\\s\\S]*?)```").replace(t, "$1")

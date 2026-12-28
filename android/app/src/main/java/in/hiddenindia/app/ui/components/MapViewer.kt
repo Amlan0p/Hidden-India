@@ -174,7 +174,11 @@ fun MapViewer(
     focusTarget: Pair<Double, Double>? = null,
     selectedMarkerId: String? = null,
     focusNonce: Int = 0,
-    offlineOnly: Boolean = false
+    offlineOnly: Boolean = false,
+    fillParent: Boolean = false,
+    showZoomControls: Boolean = true,
+    zoomDelta: Int = 0,
+    zoomNonce: Int = 0
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -183,12 +187,12 @@ fun MapViewer(
     var isRendererCrashed by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
+    val sizeModifier = if (fillParent) modifier.fillMaxSize() else modifier.fillMaxWidth().height(height)
+
     if (isRendererCrashed) {
         // Fallback UI when WebView renderer process is terminated by the OS emulator watchdog
         Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(height)
+            modifier = sizeModifier
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center
@@ -234,9 +238,7 @@ fun MapViewer(
     } else {
         key(refreshKey) {
             AndroidView(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .height(height)
+                modifier = sizeModifier
                     .clip(shape)
                     .pointerInteropFilter(requestDisallowInterceptTouchEvent = disallowIntercept) { motionEvent ->
                         when (motionEvent.actionMasked) {
@@ -258,8 +260,20 @@ fun MapViewer(
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
 
-                        // Software layer type prevents crashes on emulator/headless devices lacking DRM GPU rendernodes
-                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                        // Use GPU hardware compositing on real devices for silky 60Hz+ panning/zooming;
+                        // keep software layer only on generic software emulators lacking DRM rendernodes.
+                        val isEmulator = (
+                            android.os.Build.FINGERPRINT.startsWith("generic") ||
+                            android.os.Build.FINGERPRINT.startsWith("unknown") ||
+                            android.os.Build.MODEL.contains("Emulator") ||
+                            android.os.Build.MODEL.contains("Android SDK built for") ||
+                            android.os.Build.HARDWARE.contains("goldfish") ||
+                            android.os.Build.HARDWARE.contains("ranchu")
+                        )
+                        setLayerType(
+                            if (isEmulator) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_HARDWARE,
+                            null
+                        )
 
                         settings.apply {
                             javaScriptEnabled = true
@@ -376,6 +390,8 @@ fun MapViewer(
                                 }
                                 setTag(tagIsPageLoaded, true)
                                 view?.evaluateJavascript("resizeMap()", null)
+                                val showZoom = (getTag(tagShowZoomControls) as? Boolean) ?: true
+                                view?.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoom); }", null)
                                 val markersJson = getTag(tagMarkersJson) as? String
                                 val target = getTag(tagFocusTarget) as? Pair<*, *>
                                 val targetMarkerId = getTag(tagSelectedMarkerId) as? String
@@ -399,7 +415,11 @@ fun MapViewer(
 
                         addJavascriptInterface(object {
                             @JavascriptInterface
-                            fun onMarkerClick(id: String) { onMarkerClick(id) }
+                            fun onMarkerClick(id: String) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    onMarkerClick(id)
+                                }
+                            }
                         }, "Android")
 
                         val html = getLeafletHtml(context, isDark)
@@ -445,9 +465,23 @@ fun MapViewer(
                         webView.setTag(tagSelectedMarkerId, selectedMarkerId)
                         webView.setTag(tagFocusNonce, focusNonce)
                         webView.setTag(tagOfflineOnly, offlineOnly)
+                        webView.setTag(tagShowZoomControls, showZoomControls)
 
                         val isPageLoaded = webView.getTag(tagIsPageLoaded) as? Boolean ?: false
                         if (isPageLoaded && (currentUrl == null || currentUrl.startsWith("https://hiddenindia.app"))) {
+                            val lastShowZoom = webView.getTag(tagLastSentShowZoom) as? Boolean
+                            if (lastShowZoom != showZoomControls) {
+                                webView.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoomControls); }", null)
+                                webView.setTag(tagLastSentShowZoom, showZoomControls)
+                            }
+                            val lastZoomNonce = webView.getTag(tagLastZoomNonce) as? Int ?: 0
+                            if (zoomNonce != lastZoomNonce) {
+                                if (zoomDelta != 0) {
+                                    webView.evaluateJavascript("if (window.zoomMap) { zoomMap($zoomDelta); }", null)
+                                }
+                                webView.setTag(tagLastZoomNonce, zoomNonce)
+                            }
+
                             val lastSentMarkers = webView.getTag(tagLastSentMarkersJson) as? String
                             val focusKey = focusTarget?.let { (lat, lng) -> "$lat,$lng,${selectedMarkerId ?: ""},$focusNonce" }
                             val lastFocusKey = webView.getTag(tagLastFocusKey) as? String
@@ -455,8 +489,17 @@ fun MapViewer(
 
                             if (json != lastSentMarkers) {
                                 val skipFit = focusTarget != null
+                                if (selectedMarkerId == null && focusTarget == null) {
+                                    webView.evaluateJavascript("if (window.clearActivePopup) { clearActivePopup(); }", null)
+                                }
                                 webView.evaluateJavascript("setMarkers($json, $skipFit)", null)
                                 webView.setTag(tagLastSentMarkersJson, json)
+                                if (selectedMarkerId == null && focusTarget == null) {
+                                    webView.setTag(tagLastFocusKey, null)
+                                }
+                            } else if (selectedMarkerId == null && focusTarget == null && lastFocusKey != null) {
+                                webView.evaluateJavascript("if (window.clearActivePopup) { clearActivePopup(); }", null)
+                                webView.setTag(tagLastFocusKey, null)
                             }
 
                             val lastLoc = webView.getTag(tagLastSentUserLoc) as? Pair<*, *>
@@ -493,3 +536,6 @@ private const val tagFocusNonce = 0x7f090008
 private const val tagLastSentMarkersJson = 0x7f090009
 private const val tagLastFocusKey = 0x7f09000a
 private const val tagLastSentUserLoc = 0x7f09000b
+private const val tagShowZoomControls = 0x7f09000c
+private const val tagLastSentShowZoom = 0x7f09000d
+private const val tagLastZoomNonce = 0x7f09000e

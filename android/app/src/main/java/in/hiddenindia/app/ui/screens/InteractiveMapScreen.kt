@@ -2,42 +2,52 @@ package `in`.hiddenindia.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.location.LocationManager
-import `in`.hiddenindia.app.data.FreshLocationProvider
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,34 +62,61 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.data.FreshLocationProvider
 import `in`.hiddenindia.app.data.GeoUtils
 import `in`.hiddenindia.app.ui.components.MapMarker
 import `in`.hiddenindia.app.ui.components.MapViewer
+import `in`.hiddenindia.app.ui.components.SmartNetworkImage
+import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
+import `in`.hiddenindia.app.ui.components.rememberResolvedImages
+import `in`.hiddenindia.app.ui.theme.GlassAmber
+import `in`.hiddenindia.app.ui.theme.GlassBlue
+import `in`.hiddenindia.app.ui.theme.GlassIconCircle
+import `in`.hiddenindia.app.ui.theme.GlassSegmentedTabs
+import `in`.hiddenindia.app.ui.theme.GlassTeal
+import `in`.hiddenindia.app.ui.theme.GlassViolet
+import `in`.hiddenindia.app.ui.theme.Gold
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
-import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
+import `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark
+import `in`.hiddenindia.app.ui.theme.accentGradientBrush
+import `in`.hiddenindia.app.ui.theme.glassPanel
+import `in`.hiddenindia.app.ui.theme.glassShape
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
-private enum class MapSection { ALL, PLACES, FOOD, EXPERIENCES }
+private enum class MapSection(val label: String) {
+    ALL("All"),
+    PLACES("Places"),
+    FOOD("Food"),
+    EXPERIENCES("Experiences")
+}
 
 /**
- * Port of web src/pages/InteractiveMapPage.tsx. The map itself is a real Leaflet+OSM map
- * rendered in a WebView (see MapViewer.kt) rather than a static list, matching the web
- * app's actual mapping technology. GPS uses the plain Android LocationManager (no Play
- * Services dependency was already in this project) instead of the web Geolocation API.
- *
+ * Full-bleed Midnight AMOLED Glass Map Tab modeled directly after the inspiration design:
+ * - Edge-to-edge Leaflet map filling the screen behind floating frosted chrome
+ * - Floating top controls: Region Search button + "Nearby | Map" pill toggle + Region/Offline indicator
+ * - Compact floating marker filter pills (All, Places, Food, Experiences)
+ * - Right-side circular floating GPS & Guide/Location glass buttons
+ * - Bottom floating glass destination preview card (thumbnail, name, state/distance, chevron button)
+ * - Switching to "Nearby" reveals a sleek AMOLED glass list of every spot, food & experience
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InteractiveMapScreen(
     viewModel: MainViewModel,
@@ -87,6 +124,7 @@ fun InteractiveMapScreen(
     modifier: Modifier = Modifier,
     offlineOnly: Boolean = false
 ) {
+    val isDark = LocalHiddenIndiaIsDark.current
     val allDestinations by viewModel.allDestinations.collectAsState()
     val downloadedPackIds by viewModel.downloadedPackIds.collectAsState()
     val context = LocalContext.current
@@ -95,8 +133,10 @@ fun InteractiveMapScreen(
     val initialFocus = remember { viewModel.pendingMapFocus.value }
     val pendingMapFocus by viewModel.pendingMapFocus.collectAsState()
 
+    // 0 = Nearby list, 1 = Full-bleed Map (default to Map for instant visual impact!)
+    var viewMode by remember { mutableStateOf(1) }
     var selectedDestId by remember { mutableStateOf(initialFocus?.destinationId ?: "MY_LOCATION") }
-    var regionMenuOpen by remember { mutableStateOf(false) }
+    var showRegionPicker by remember { mutableStateOf(false) }
     var section by remember {
         mutableStateOf(
             when (initialFocus?.section) {
@@ -110,6 +150,8 @@ fun InteractiveMapScreen(
     var focusTarget by remember { mutableStateOf<Pair<Double, Double>?>(initialFocus?.let { it.lat to it.lng }) }
     var selectedMarkerId by remember { mutableStateOf<String?>(initialFocus?.markerId) }
     var focusNonce by remember { mutableStateOf(0) }
+    var zoomDelta by remember { mutableStateOf(0) }
+    var zoomNonce by remember { mutableStateOf(0) }
 
     var userCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var isLocating by remember { mutableStateOf(false) }
@@ -120,7 +162,7 @@ fun InteractiveMapScreen(
         val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fineGranted && !coarseGranted) {
-            locationError = "Location permission not granted."
+            locationError = "Location permission needed"
             isLocating = false
             return
         }
@@ -135,19 +177,19 @@ fun InteractiveMapScreen(
                         nearest = GeoUtils.findNearestDestination(fix.latitude, fix.longitude, allDestinations)
                     }
                 } else {
-                    locationError = "Location unavailable. Please enable GPS or select a destination manually."
+                    locationError = "GPS unavailable — pick a region"
                 }
             } catch (e: SecurityException) {
-                locationError = "Location permission not granted."
+                locationError = "Location permission needed"
             } catch (e: Exception) {
-                locationError = "Unable to detect location: ${e.message}"
+                locationError = "Location error"
             } finally {
                 isLocating = false
             }
         }
     }
 
-    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+    val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { locate() }
 
@@ -163,6 +205,7 @@ fun InteractiveMapScreen(
             focusTarget = req.lat to req.lng
             selectedMarkerId = req.markerId
             focusNonce++
+            viewMode = 1
             viewModel.pendingMapFocus.value = null
         }
     }
@@ -175,12 +218,12 @@ fun InteractiveMapScreen(
 
     val isMyLocation = selectedDestId == "MY_LOCATION"
     val currentDest: Destination? = if (isMyLocation) {
-        if (userCoords != null) nearest?.first else null
+        if (userCoords != null) nearest?.first else allDestinations.firstOrNull()
     } else {
         allDestinations.find { it.id == selectedDestId } ?: allDestinations.firstOrNull()
     }
 
-    val resolvedImages = `in`.hiddenindia.app.ui.components.rememberResolvedImages(currentDest, offlineOnly)
+    val resolvedImages = rememberResolvedImages(currentDest, offlineOnly)
     val resolvedSnapshot = resolvedImages.toMap()
     val areaLabel = currentDest?.let { "${it.name}, ${it.state}" }
 
@@ -266,515 +309,662 @@ fun InteractiveMapScreen(
         list
     }
 
-    LazyColumn(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        item {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Header + region selector
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            Text("  OPENSTREETMAP CARTOGRAPHY", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text("Explore All Hidden Spots", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp))
-                    }
-                }
+    val previewMarker = remember(markers, selectedMarkerId) {
+        markers.find { it.id == selectedMarkerId } ?: markers.firstOrNull()
+    }
 
-                Box(modifier = Modifier.padding(top = 10.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable { regionMenuOpen = true }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isMyLocation) {
-                                if (userCoords != null && currentDest != null) "\uD83D\uDCCD MY LOCATION (${currentDest.name})"
-                                else "\uD83D\uDCCD MY LOCATION (GPS Disabled)"
-                            } else "${currentDest?.name ?: ""}, ${currentDest?.state ?: ""}",
-                            fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                            color = if (isMyLocation) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+    val isDestDownloaded = currentDest != null && downloadedPackIds.contains(currentDest.id)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (viewMode == 1) {
+            // ================= FULL-BLEED MAP MODE =================
+            MapViewer(
+                markers = markers,
+                userLocation = if (isMyLocation) userCoords else null,
+                onMarkerClick = { markerId ->
+                    selectedMarkerId = markerId
+                },
+                height = 600.dp,
+                shape = RoundedCornerShape(0.dp),
+                focusTarget = focusTarget,
+                selectedMarkerId = selectedMarkerId,
+                focusNonce = focusNonce,
+                offlineOnly = offlineOnly,
+                fillParent = true,
+                showZoomControls = false,
+                zoomDelta = zoomDelta,
+                zoomNonce = zoomNonce
+            )
+
+            // Subtle top atmospheric vignette so floating glass pills pop cleanly over map tiles
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to if (isDark) Color(0xCC000000) else Color(0xB8F0F4FE),
+                            0.65f to if (isDark) Color(0x66000000) else Color(0x55F0F4FE),
+                            1f to Color.Transparent
                         )
-                    }
-                    DropdownMenu(
-                        expanded = regionMenuOpen,
-                        onDismissRequest = { regionMenuOpen = false },
-                        modifier = Modifier.heightIn(max = 360.dp)
-                    ) {
-                        DropdownMenuItem(text = { Text("\uD83D\uDCCD MY LOCATION") }, onClick = {
-                            selectedDestId = "MY_LOCATION"; regionMenuOpen = false; locate()
-                        })
-                        allDestinations.forEach { dest ->
-                            DropdownMenuItem(text = { Text("${dest.name}, ${dest.state}") }, onClick = {
-                                selectedDestId = dest.id; regionMenuOpen = false
-                            })
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-                }
+                    )
+            )
 
-                // Strict Offline Map Banner (shown only when opened with offline isolation)
-                if (offlineOnly) {
-                    val destDownloaded = !isMyLocation && currentDest != null && downloadedPackIds.contains(currentDest.id)
+            // Bottom floating black translucent glass Destination Preview Card (exact concentric radii)
+            currentDest?.let { dest ->
+                val activeMarker = previewMarker
+                val titleText = activeMarker?.name?.takeIf { it.isNotBlank() } ?: dest.name
+                val subtitleText = when {
+                    isMyLocation && nearest?.first?.id == dest.id ->
+                        "~${nearest!!.second.toInt()} km • ${dest.state}"
+                    activeMarker != null && !activeMarker.isCenter && !activeMarker.category.isNullOrBlank() ->
+                        "${activeMarker.category} • ${dest.name}"
+                    else -> "${dest.state} • ${dest.category}"
+                }
+                val isCenterPreview = activeMarker == null || activeMarker.isCenter
+                val cardShape = RoundedCornerShape(28.dp)
+                val thumbShape = RoundedCornerShape(16.dp)
+                val arrowShape = RoundedCornerShape(16.dp)
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 94.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (offlineOnly) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isDestDownloaded) Color(0xD906281F) else Color(0xD92B1B05))
+                                .border(0.8.dp, if (isDestDownloaded) GlassTeal.copy(alpha = 0.6f) else GlassAmber.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                if (isDestDownloaded) Icons.Filled.OfflinePin else Icons.Filled.LocationOff,
+                                contentDescription = null,
+                                tint = if (isDestDownloaded) GlassTeal else GlassAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                if (isDestDownloaded) "Cached Offline Tiles Ready" else "Download Pack for Offline Tiles",
+                                fontFamily = Inter,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF10B981).copy(alpha = 0.1f)
-                                else androidx.compose.ui.graphics.Color(0xFFF59E0B).copy(alpha = 0.1f)
-                            )
+                            .shadow(18.dp, cardShape, spotColor = Color(0xAA000000))
+                            .clip(cardShape)
+                            .background(Color(0xE0000000))
                             .border(
                                 1.dp,
-                                if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF10B981).copy(alpha = 0.3f) else androidx.compose.ui.graphics.Color(0xFFF59E0B).copy(alpha = 0.3f),
-                                RoundedCornerShape(12.dp)
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
+                                ),
+                                cardShape
                             )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .clickable { onDestinationSelected(dest.id) }
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                if (destDownloaded) Icons.Filled.MyLocation else Icons.Filled.LocationOff,
-                                contentDescription = null,
-                                tint = if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF059669) else androidx.compose.ui.graphics.Color(0xFFB45309),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (destDownloaded) "Pre-Cached Offline Map: rendering saved OpenStreetMap tiles for ${currentDest?.name}." else "Live map tiles are unavailable offline for this region. Download this destination's pack for cached tiles.",
-                                fontFamily = JetBrainsMono, fontSize = 10.sp,
-                                color = if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF047857) else androidx.compose.ui.graphics.Color(0xFF92400E),
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                        Text(
-                            text = if (destDownloaded) "CACHED" else "LIVE ONLY",
-                            fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp,
-                            color = if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF047857) else androidx.compose.ui.graphics.Color(0xFF92400E),
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (destDownloaded) androidx.compose.ui.graphics.Color(0xFF10B981).copy(alpha = 0.2f) else androidx.compose.ui.graphics.Color(0xFFF59E0B).copy(alpha = 0.2f))
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                // GPS status banner
-                if (isMyLocation) {
-                    Box(modifier = Modifier.padding(top = 12.dp)) {
-                        when {
-                            isLocating -> StatusBanner(
-                                icon = Icons.Filled.Sync,
-                                text = "Acquiring your live GPS coordinates...",
-                                bg = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                                fg = MaterialTheme.colorScheme.primary
-                            )
-                            locationError != null -> Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(androidx.compose.ui.graphics.Color(0xFFEF4444).copy(alpha = 0.1f))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.LocationOff, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFDC2626), modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        locationError ?: "GPS not available",
-                                        fontFamily = JetBrainsMono,
-                                        fontSize = 11.sp,
-                                        color = androidx.compose.ui.graphics.Color(0xFFDC2626),
-                                        maxLines = 2
-                                    )
-                                }
-                                Text(
-                                    "RETRY GPS", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 10.sp,
-                                    color = androidx.compose.ui.graphics.Color.White,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(androidx.compose.ui.graphics.Color(0xFFDC2626))
-                                        .clickable { locate() }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .size(68.dp)
+                                .clip(thumbShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.14f), thumbShape)
+                        ) {
+                            if (isCenterPreview) {
+                                // Instant 0ms local bundled WebP cover thumbnail!
+                                `in`.hiddenindia.app.ui.components.DestinationPickerThumbnail(
+                                    destinationId = dest.id,
+                                    fallbackUrl = dest.listImage,
+                                    contentDescription = titleText,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                SmartNetworkImage(
+                                    url = activeMarker?.image ?: dest.listImage,
+                                    fallbackUrl = dest.listImage.takeIf { it.isNotBlank() },
+                                    previewUrl = dest.listImage.takeIf { it.isNotBlank() },
+                                    query = titleText,
+                                    category = dest.category,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            userCoords != null -> Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(androidx.compose.ui.graphics.Color(0xFF10B981).copy(alpha = 0.1f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.MyLocation, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                                    val (lat, lng) = userCoords!!
-                                    Text(
-                                        "  Your GPS: %.4f\u00B0N, %.4f\u00B0E".format(lat, lng),
-                                        fontFamily = JetBrainsMono, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFF047857)
-                                    )
-                                }
-                                nearest?.let { (dest, dist) ->
-                                    Text(
-                                        "Nearest Gem: ${dest.name} (~${dist.toInt()} km)",
-                                        fontFamily = JetBrainsMono, fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                                    )
-                                }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = titleText,
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.5.sp,
+                                lineHeight = 19.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitleText,
+                                fontFamily = Inter,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = Color(0xFFD0D5E6),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Place,
+                                    contentDescription = null,
+                                    tint = Color(0xFF93B8FF),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "${dest.places.size} places • ${dest.localFoods.size} food",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    color = Color(0xFF9FB5FF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                    }
-                }
-
-                // Map
-                MapViewer(
-                    markers = markers,
-                    userLocation = if (isMyLocation) userCoords else null,
-                    onMarkerClick = { },
-                    height = 340.dp,
-                    focusTarget = focusTarget,
-                    selectedMarkerId = selectedMarkerId,
-                    focusNonce = focusNonce,
-                    offlineOnly = offlineOnly,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-
-                // Sub-category tabs
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val allCount = (currentDest?.places?.size ?: 0) + (currentDest?.localFoods?.size ?: 0) + (currentDest?.localExperiences?.size ?: 0)
-                    SectionTab("All", allCount, section == MapSection.ALL, MaterialTheme.colorScheme.tertiary) { section = MapSection.ALL }
-                    SectionTab("Places & Gems", currentDest?.places?.size ?: 0, section == MapSection.PLACES, MaterialTheme.colorScheme.primary) { section = MapSection.PLACES }
-                    SectionTab("Local Food", currentDest?.localFoods?.size ?: 0, section == MapSection.FOOD, androidx.compose.ui.graphics.Color(0xFFF59E0B)) { section = MapSection.FOOD }
-                    SectionTab("Experiences", currentDest?.localExperiences?.size ?: 0, section == MapSection.EXPERIENCES, androidx.compose.ui.graphics.Color(0xFFA855F7)) { section = MapSection.EXPERIENCES }
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))) {
-                    Box(Modifier.fillMaxWidth().padding(1.dp))
-                }
-
-                currentDest?.let { dest ->
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 8.dp, bottom = 4.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
-                            .clickable { onDestinationSelected(dest.id) }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Guide to ${dest.name}", fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp).padding(start = 4.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(width = 48.dp, height = 68.dp)
+                                .clip(arrowShape)
+                                .background(accentGradientBrush())
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), arrowShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "Open guide", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
-        }
+        } else {
+            // ================= NEARBY LIST MODE =================
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars),
+                contentPadding = PaddingValues(top = 116.dp, bottom = 116.dp, start = 16.dp, end = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                currentDest?.let { dest ->
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    dest.name,
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "${dest.state} • ${markers.size - 1} spots around here",
+                                    fontFamily = Inter,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(accentGradientBrush())
+                                    .clickable { onDestinationSelected(dest.id) }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("Full Guide", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color.White)
+                                Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    }
 
-        val dest = currentDest
-        if (dest != null) {
-            when (section) {
-                MapSection.ALL -> {
-                    items(dest.places, key = { "all_place_${it.id}" }) { p ->
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            PlaceListCard(
+                    val showPlaces = section == MapSection.ALL || section == MapSection.PLACES
+                    val showFoods = section == MapSection.ALL || section == MapSection.FOOD
+                    val showExp = section == MapSection.ALL || section == MapSection.EXPERIENCES
+
+                    if (showPlaces) {
+                        items(dest.places, key = { "nb_p_${it.id}" }) { p ->
+                            NearbySpotCard(
                                 area = areaLabel,
                                 name = p.name,
-                                badge = if (p.isSecretGem) "GEM" else p.category,
-                                description = p.description,
-                                meta = p.estimatedCost,
-                                accent = MaterialTheme.colorScheme.primary,
+                                subtitle = p.description,
+                                badge = if (p.isSecretGem) "Gem" else p.category,
+                                accent = GlassBlue,
                                 imageUrl = p.listImage,
                                 recordId = p.id,
-                                onFocusMap = p.coordinates?.let { c ->
-                                    {
+                                isDark = isDark,
+                                onClick = {
+                                    p.coordinates?.let { c ->
                                         focusTarget = c.lat to c.lng
                                         selectedMarkerId = p.id
                                         focusNonce++
+                                        viewMode = 1
                                     }
                                 }
                             )
                         }
                     }
-                    itemsIndexed(dest.localFoods, key = { i, f -> "all_food_${f.id ?: f.name}_$i" }) { i, f ->
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            PlaceListCard(
+                    if (showFoods) {
+                        itemsIndexed(dest.localFoods, key = { i, f -> "nb_f_${f.id ?: f.name}_$i" }) { i, f ->
+                            NearbySpotCard(
                                 area = areaLabel,
                                 name = f.name,
-                                badge = null,
-                                description = f.description,
-                                meta = null,
-                                accent = androidx.compose.ui.graphics.Color(0xFFB45309),
+                                subtitle = f.description,
+                                badge = "Local Food",
+                                accent = GlassAmber,
                                 imageUrl = f.listImage,
                                 recordId = f.id,
-                                onFocusMap = (f.coordinates ?: dest.coordinates).let { c ->
-                                    {
-                                        focusTarget = c.lat to c.lng
-                                        selectedMarkerId = f.id ?: "food_$i"
-                                        focusNonce++
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    items(dest.localExperiences, key = { "all_exp_${it.id}" }) { e ->
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            PlaceListCard(
-                                area = areaLabel,
-                                name = e.title,
-                                badge = e.category,
-                                description = e.description,
-                                meta = e.cost,
-                                accent = androidx.compose.ui.graphics.Color(0xFF7E22CE),
-                                imageUrl = e.listImage,
-                                recordId = e.id,
-                                onFocusMap = (e.coordinates ?: dest.coordinates).let { c ->
-                                    {
-                                        focusTarget = c.lat to c.lng
-                                        selectedMarkerId = e.id
-                                        focusNonce++
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-                MapSection.PLACES -> items(dest.places, key = { it.id }) { p ->
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        PlaceListCard(
-                            area = areaLabel,
-                            name = p.name,
-                            badge = if (p.isSecretGem) "GEM" else p.category,
-                            description = p.description,
-                            meta = p.estimatedCost,
-                            accent = MaterialTheme.colorScheme.primary,
-                            imageUrl = p.listImage,
-                            recordId = p.id,
-                            onFocusMap = p.coordinates?.let { c ->
-                                {
-                                    focusTarget = c.lat to c.lng
-                                    selectedMarkerId = p.id
-                                    focusNonce++
-                                }
-                            }
-                        )
-                    }
-                }
-                MapSection.FOOD -> itemsIndexed(dest.localFoods, key = { i, f -> "${f.id ?: f.name}_$i" }) { i, f ->
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        PlaceListCard(
-                            area = areaLabel,
-                            name = f.name,
-                            badge = null,
-                            description = f.description,
-                            meta = null,
-                            accent = androidx.compose.ui.graphics.Color(0xFFB45309),
-                            imageUrl = f.listImage,
-                            recordId = f.id,
-                            onFocusMap = (f.coordinates ?: dest.coordinates).let { c ->
-                                {
+                                isDark = isDark,
+                                onClick = {
+                                    val c = f.coordinates ?: dest.coordinates
                                     focusTarget = c.lat to c.lng
                                     selectedMarkerId = f.id ?: "food_$i"
                                     focusNonce++
+                                    viewMode = 1
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
-                }
-                MapSection.EXPERIENCES -> items(dest.localExperiences, key = { it.id }) { e ->
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        PlaceListCard(
-                            area = areaLabel,
-                            name = e.title,
-                            badge = e.category,
-                            description = e.description,
-                            meta = e.cost,
-                            accent = androidx.compose.ui.graphics.Color(0xFF7E22CE),
-                            imageUrl = e.listImage,
-                            recordId = e.id,
-                            onFocusMap = (e.coordinates ?: dest.coordinates).let { c ->
-                                {
+                    if (showExp) {
+                        items(dest.localExperiences, key = { "nb_e_${it.id}" }) { e ->
+                            NearbySpotCard(
+                                area = areaLabel,
+                                name = e.title,
+                                subtitle = e.description,
+                                badge = e.category.ifBlank { "Experience" },
+                                accent = GlassViolet,
+                                imageUrl = e.listImage,
+                                recordId = e.id,
+                                isDark = isDark,
+                                onClick = {
+                                    val c = e.coordinates ?: dest.coordinates
                                     focusTarget = c.lat to c.lng
                                     selectedMarkerId = e.id
                                     focusNonce++
+                                    viewMode = 1
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
         }
 
-        item { Box(Modifier.padding(bottom = 24.dp)) }
-    }
-}
-
-@Composable
-private fun StatusBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = fg)
-        Text("  $text", fontFamily = JetBrainsMono, fontSize = 11.sp, color = fg)
-    }
-}
-
-@Composable
-private fun SectionTab(label: String, count: Int, selected: Boolean, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            " $count", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        // ================= FLOATING TOP GLASS HEADER (Always visible on both Nearby & Map) =================
+        Column(
             modifier = Modifier
-                .padding(start = 4.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 6.dp, vertical = 1.dp)
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .then(
+                    if (viewMode == 0) Modifier.background(
+                        Brush.verticalGradient(
+                            0.0f to if (isDark) Color(0xF5000000) else Color(0xF5EDF1FC),
+                            0.78f to if (isDark) Color(0xE0000000) else Color(0xE0EDF1FC),
+                            1.0f to Color.Transparent
+                        )
+                    ) else Modifier
+                )
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (viewMode == 1) {
+                    GlassIconCircle(
+                        icon = Icons.Filled.Add,
+                        contentDescription = "Zoom in",
+                        onClick = {
+                            zoomDelta = 1
+                            zoomNonce++
+                        },
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                        tint = Color.White,
+                        overrideFill = Color(0xD90A0E1E),
+                        isDark = true
+                    )
+                } else {
+                    Spacer(modifier = Modifier.size(42.dp))
+                }
+
+                // Centered "Nearby | Map" floating pill switcher
+                GlassSegmentedTabs(
+                    tabs = listOf("Nearby", "Map"),
+                    selectedIndex = viewMode,
+                    onSelect = { mode ->
+                        viewMode = mode
+                        if (mode == 1) {
+                            selectedMarkerId = null
+                            focusTarget = null
+                        }
+                    },
+                    modifier = Modifier.width(196.dp),
+                    isDark = true
+                )
+
+                if (viewMode == 1) {
+                    GlassIconCircle(
+                        icon = Icons.Filled.Remove,
+                        contentDescription = "Zoom out",
+                        onClick = {
+                            zoomDelta = -1
+                            zoomNonce++
+                        },
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                        tint = Color.White,
+                        overrideFill = Color(0xD90A0E1E),
+                        isDark = true
+                    )
+                } else {
+                    Spacer(modifier = Modifier.size(42.dp))
+                }
+            }
+
+            // Compact floating filter pill strip (All, Places, Food, Experiences) + Region pill
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xD90A0E1E))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                            .clickable { showRegionPicker = true }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isLocating) {
+                            CircularProgressIndicator(modifier = Modifier.size(11.dp), strokeWidth = 1.6.dp, color = GlassTeal)
+                        } else {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = GlassTeal, modifier = Modifier.size(12.dp))
+                        }
+                        Text(
+                            text = if (isMyLocation && locationError != null) "Select region" else (currentDest?.name ?: "India"),
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+                items(MapSection.entries) { tab ->
+                    val active = section == tab
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .then(
+                                if (active) Modifier
+                                    .background(accentGradientBrush())
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                                else Modifier
+                                    .background(Color(0xCC0A0E1E))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                            )
+                            .clickable {
+                                section = tab
+                                // Always reset selected pin/popup when switching filter options
+                                selectedMarkerId = null
+                                focusTarget = null
+                            }
+                            .padding(horizontal = 13.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            tab.label,
+                            fontFamily = Inter,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) Color.White else Color(0xFFC6CFF0)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRegionPicker) {
+        MapRegionPickerDialog(
+            destinations = allDestinations,
+            selectedDestId = selectedDestId,
+            isDark = isDark,
+            onSelectMyLocation = {
+                selectedDestId = "MY_LOCATION"
+                selectedMarkerId = null
+                focusTarget = null
+                showRegionPicker = false
+                locate()
+            },
+            onSelectDestination = { dest ->
+                selectedDestId = dest.id
+                // Do NOT auto-select or auto-popup a pin when switching region — user clicks a pin
+                selectedMarkerId = null
+                focusTarget = null
+                showRegionPicker = false
+            },
+            onDismiss = { showRegionPicker = false }
         )
     }
 }
 
 @Composable
-private fun PlaceListCard(
-    area: String? = null,
+private fun NearbySpotCard(
+    area: String?,
     name: String,
-    badge: String? = null,
-    description: String,
-    meta: String? = null,
-    accent: androidx.compose.ui.graphics.Color,
-    imageUrl: String? = null,
-    recordId: String? = null,
-    onFocusMap: (() -> Unit)? = null
+    subtitle: String,
+    badge: String,
+    accent: Color,
+    imageUrl: String?,
+    recordId: String?,
+    isDark: Boolean,
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    Column(
+    val thumbShape = RoundedCornerShape(14.dp)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .glassPanel(cornerRadius = 24.dp, isDark = isDark)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (!imageUrl.isNullOrEmpty()) {
-            var loadFailed by remember(imageUrl) { mutableStateOf(false) }
-            if (!loadFailed) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(imageUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp),
-                    onError = { loadFailed = true }
-                )
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(thumbShape)
+                .border(0.6.dp, Color.White.copy(alpha = if (isDark) 0.14f else 0.28f), thumbShape)
+        ) {
+            if (!imageUrl.isNullOrEmpty()) {
+                var loadFailed by remember(imageUrl) { mutableStateOf(false) }
+                if (!loadFailed) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(),
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        onError = { loadFailed = true }
+                    )
+                } else {
+                    WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, modifier = Modifier.fillMaxSize())
+                }
             } else {
-                `in`.hiddenindia.app.ui.components.WikiVerifiedImage(
-                    query = name,
-                    category = badge,
-                    area = area,
-                    recordId = recordId,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp)
-                )
+                WikiVerifiedImage(query = name, category = badge, area = area, recordId = recordId, modifier = Modifier.fillMaxSize())
             }
-        } else {
-            // No hardcoded image — try a real, verified Wikipedia photo instead of a
-            // generic fallback (this list previously fell back to the destination's own
-            // cover photo for places lacking one, which is why they repeated).
-            `in`.hiddenindia.app.ui.components.WikiVerifiedImage(
-                query = name,
-                category = badge,
-                area = area,
-                recordId = recordId,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = badge.uppercase(),
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                letterSpacing = 0.7.sp,
+                color = accent,
+                maxLines = 1
+            )
+            Text(
+                text = name,
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontFamily = Inter,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 15.5.sp
             )
         }
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(name, fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accent, maxLines = 1, modifier = Modifier.weight(1f))
-                if (!badge.isNullOrBlank()) {
-                    Text(
-                        badge, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp,
-                        color = accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(accent.copy(alpha = 0.15f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(1.dp)).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth().padding(0.5.dp))
-            }
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Filled.ChevronRight, contentDescription = "View on map", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun MapRegionPickerDialog(
+    destinations: List<Destination>,
+    selectedDestId: String,
+    isDark: Boolean,
+    onSelectMyLocation: () -> Unit,
+    onSelectDestination: (Destination) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(destinations, query) {
+        val q = query.trim()
+        if (q.isEmpty()) destinations
+        else destinations.filter { it.name.contains(q, true) || it.state.contains(q, true) }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 480.dp)
+                .glassPanel(cornerRadius = 24.dp, elevated = true, isDark = isDark)
+                .padding(18.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!meta.isNullOrBlank()) {
-                    Text(
-                        text = meta,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(accent.copy(alpha = 0.12f))
-                        .clickable(enabled = onFocusMap != null) { onFocusMap?.invoke() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Text("Explore Region", fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                Box(
+                    modifier = Modifier.size(32.dp).glassShape(shape = CircleShape, isDark = isDark).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        "Focus Map",
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        color = accent,
-                        maxLines = 1
-                    )
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(42.dp).glassShape(shape = RoundedCornerShape(50), isDark = isDark).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    textStyle = TextStyle(fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Search destination or state...", fontFamily = Inter, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                        inner()
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selectedDestId == "MY_LOCATION") GlassTeal.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable(onClick = onSelectMyLocation)
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.MyLocation, contentDescription = null, tint = GlassTeal, modifier = Modifier.size(17.dp))
+                Text("Use My Current GPS Location", fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(4.dp))
+            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                items(filtered, key = { "mp_${it.id}" }) { dest ->
+                    val active = dest.id == selectedDestId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+                            .clickable { onSelectDestination(dest) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(dest.name, fontFamily = Inter, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(dest.state, fontFamily = Inter, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (active) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }

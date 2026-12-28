@@ -37,22 +37,25 @@
     .dark-tiles {
       opacity: 0.9;
     }
-    /* Zoom controls offset from corners to avoid clipping */
+    /* Zoom controls offset below phone status bar + floating Nearby/Map & filter bars */
     .leaflet-top.leaflet-left {
-      margin-top: 10px;
-      margin-left: 10px;
+      margin-top: 154px;
+      margin-left: 12px;
     }
     .leaflet-bar {
-      border-radius: 8px !important;
+      border-radius: 14px !important;
       overflow: hidden;
-      border: none !important;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.25) !important;
+      border: 1px solid rgba(255, 255, 255, 0.22) !important;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45) !important;
     }
     .leaflet-bar a {
-      width: 32px !important;
-      height: 32px !important;
-      line-height: 32px !important;
-      font-size: 16px !important;
+      width: 36px !important;
+      height: 36px !important;
+      line-height: 36px !important;
+      font-size: 18px !important;
+      background-color: rgba(10, 12, 22, 0.86) !important;
+      color: #f5f7ff !important;
+      border-bottom-color: rgba(255, 255, 255, 0.12) !important;
     }
     /* Redesigned crisp teardrop SVG map pins */
     .hi-marker-icon {
@@ -88,11 +91,11 @@
       background: #101010;
       color: #ffffff;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.85);
-      border: 1px solid #292929;
+      border: 1px solid rgba(147, 168, 255, 0.25);
     }
     body.dark-theme .leaflet-popup-tip {
       background: #101010;
-      border: 1px solid #292929;
+      border: 1px solid rgba(147, 168, 255, 0.25);
     }
     body.dark-theme .leaflet-popup-close-button {
       color: #b3b3b3 !important;
@@ -104,21 +107,21 @@
       color: #b3b3b3;
     }
     body.dark-theme .hi-popup .hi-badge-gem {
-      background: rgba(255, 140, 0, 0.2);
-      color: #ff8c00;
+      background: rgba(100, 130, 255, 0.2);
+      color: #7c8cff;
     }
     body.dark-theme .hi-popup .hi-badge-cat {
-      background: #181818;
+      background: #0e1220;
       color: #b3b3b3;
-      border: 1px solid #292929;
+      border: 1px solid rgba(147, 168, 255, 0.25);
     }
     body.dark-theme .hi-popup .hi-tip {
-      background: rgba(255, 140, 0, 0.12);
+      background: rgba(100, 130, 255, 0.12);
       color: #ffa726;
-      border: 1px solid rgba(255, 140, 0, 0.25);
+      border: 1px solid rgba(100, 130, 255, 0.25);
     }
     body.dark-theme .hi-popup .hi-footer {
-      border-top: 1px solid #292929;
+      border-top: 1px solid rgba(147, 168, 255, 0.25);
       color: #777777;
     }
     body.dark-theme .hi-popup .hi-cost {
@@ -127,7 +130,7 @@
     body.dark-theme .leaflet-bar a {
       background-color: #101010;
       color: #ffffff;
-      border-bottom: 1px solid #292929;
+      border-bottom: 1px solid rgba(147, 168, 255, 0.25);
     }
     .leaflet-control-attribution {
       font-size: 9px !important;
@@ -160,32 +163,34 @@
       document.getElementById('map').style.backgroundColor = '#f1f5f9';
     }
 
-    // Keep CSS transforms enabled (any3d=true) so tiles scale 1:1 with pins during pinch-zoom
-    // and over-zoom past maxNativeZoom; force pure 2D translate()+scale() (ie3d=true) to stay
-    // lightweight on software WebView without GPU context crashes.
-    if (L.Browser) {
-      L.Browser.ie3d = true;
-    }
-
+    // Keep hardware CSS3D transforms enabled so panning and pinch-zoom run at native 60Hz+
+    // on GPU-composited Chromium WebViews (software fallback is handled in MapViewer.kt).
     var map = L.map('map', {
       zoomControl: true,
       attributionControl: true,
-      fadeAnimation: false,
-      zoomAnimation: false,
-      markerZoomAnimation: false,
+      fadeAnimation: true,
+      zoomAnimation: true,
+      markerZoomAnimation: true,
+      inertia: true,
+      inertiaDeceleration: 2800,
+      inertiaMaxSpeed: 1800,
+      easeLinearity: 0.2,
+      zoomSnap: 0.5,
+      zoomDelta: 1,
       dragging: true,
       touchZoom: true,
+      bounceAtZoomLimits: true,
       preferCanvas: false
     }).setView([20.5937, 78.9629], 5);
 
-    // Ensure touch events inside map container do not trigger external page movement
+    // Hint compositor thread for zero-jank dragging and zooming
     var mapContainer = document.getElementById('map');
     if (mapContainer) {
-      mapContainer.addEventListener('touchmove', function(e) {
-        if (e.cancelable) {
-          e.preventDefault();
-        }
-      }, { passive: false });
+      mapContainer.style.touchAction = 'none';
+      var panes = mapContainer.querySelectorAll('.leaflet-pane');
+      for (var i = 0; i < panes.length; i++) {
+        panes[i].style.willChange = 'transform';
+      }
     }
 
     // Remove the Leaflet hyperlink prefix so it never displays or navigates away
@@ -201,6 +206,9 @@
     var tileLayer = L.tileLayer(tileUrl, {
       maxZoom: 19,
       maxNativeZoom: 14,
+      keepBuffer: 4,
+      updateWhenIdle: false,
+      updateWhenZooming: true,
       subdomains: ['a', 'b', 'c'],
       className: isDark ? 'dark-tiles' : '',
       attribution: '&copy; OpenStreetMap contributors'
@@ -213,9 +221,9 @@
       } else {
         document.body.classList.remove('dark-theme');
       }
-      document.body.style.backgroundColor = isDark ? '#0a1323' : '#f1f5f9';
+      document.body.style.backgroundColor = isDark ? '#04060d' : '#f1f5f9';
       var mapEl = document.getElementById('map');
-      if (mapEl) mapEl.style.backgroundColor = isDark ? '#0a1323' : '#f1f5f9';
+      if (mapEl) mapEl.style.backgroundColor = isDark ? '#04060d' : '#f1f5f9';
       if (tileLayer && tileLayer.getContainer()) {
         if (isDark) {
           tileLayer.getContainer().classList.add('dark-tiles');
@@ -450,6 +458,9 @@
           marker.on('popupclose', function () {
             if (!isRebuildingMarkers && activeMarkerId === p.id) {
               activeMarkerId = null;
+              if (window.Android && window.Android.onMarkerClick) {
+                window.Android.onMarkerClick('');
+              }
             }
           });
           marker.addTo(markerLayer);
@@ -459,7 +470,7 @@
         isRebuildingMarkers = false;
 
         if (!skipFit && !restoreId && bounds.length > 0) {
-          map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+          map.fitBounds(bounds, { padding: [48, 120], maxZoom: 14 });
         } else if (hadPopupOpen && restoreId && markersById[restoreId]) {
           markersById[restoreId].openPopup();
         }
@@ -468,6 +479,41 @@
         console.error('setMarkers error:', err);
       }
     }
+
+    function clearActivePopup() {
+      try {
+        activeMarkerId = null;
+        if (window.map) {
+          window.map.closePopup();
+        }
+      } catch (err) {
+        console.error('clearActivePopup error:', err);
+      }
+    }
+    window.clearActivePopup = clearActivePopup;
+
+    function setZoomControlsVisible(visible) {
+      try {
+        var el = document.querySelector('.leaflet-control-zoom');
+        if (el) {
+          el.style.display = visible ? '' : 'none';
+        }
+      } catch (err) {
+        console.error('setZoomControlsVisible error:', err);
+      }
+    }
+    window.setZoomControlsVisible = setZoomControlsVisible;
+
+    function zoomMap(delta) {
+      try {
+        if (!window.map) return;
+        if (delta > 0) window.map.zoomIn(delta);
+        else if (delta < 0) window.map.zoomOut(Math.abs(delta));
+      } catch (err) {
+        console.error('zoomMap error:', err);
+      }
+    }
+    window.zoomMap = zoomMap;
 
     function setUserLocation(lat, lng, accuracyLabel) {
       try {

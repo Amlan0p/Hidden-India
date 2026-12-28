@@ -39,7 +39,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag }}
         run: |
-          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
-            --target "${{ github.sha }}" \
-            --title "Hidden-India" \
-            --notes "AI-powered travel platform to discover hidden destinations, plan trips, explore interactive maps, and enjoy smarter travel across India."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -fa "$TAG" "${{ github.sha }}" -m "Hidden-India $TAG"
+            git push origin "$TAG" --force
+            gh release upload "$TAG" android/app/build/outputs/apk/debug/app-debug.apk --clobber
+            gh release edit "$TAG" \
+              --title "Hidden-India" \
+              --notes "AI-powered travel platform to discover hidden destinations, plan trips, explore interactive maps, and enjoy smarter travel across India."
+          else
+            gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+              --target "${{ github.sha }}" \
+              --title "Hidden-India" \
+              --notes "AI-powered travel platform to discover hidden destinations, plan trips, explore interactive maps, and enjoy smarter travel across India."
+          fi

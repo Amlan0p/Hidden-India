@@ -3,77 +3,99 @@ package `in`.hiddenindia.app.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// 1:1 port of the CSS custom properties in the web app's src/index.css
-// (:root for light, .dark for dark). Names mirror the CSS variable names so this can be
-// diffed directly against index.css when the web theme changes.
+// ---- Midnight Indigo & Electric Periwinkle Glass Design System ----
+// Default Dark Theme: deep midnight navy-indigo with translucent slate glass panels
+// and electric sky-blue -> violet gradient accents.
+// Companion Light Theme: airy cloud-periwinkle frost with milky glass panels.
 
-// ---- Light (:root) ----
-val LightSurface = Color(0xFFFBF9F8)                 // --color-surface
-val LightOnSurface = Color(0xFF1B1C1C)                // --color-on-surface
-val LightOnSurfaceVariant = Color(0xFF554336)         // --color-on-surface-variant
-val LightPrimary = Color(0xFFFF9933)                  // --color-primary
-val LightPrimaryDark = Color(0xFF8F4E00)              // --color-primary-dark
-val LightPrimaryContainer = Color(0xFFFF9933)         // --color-primary-container
-val LightOnPrimaryContainer = Color(0xFFFFFFFF)       // --color-on-primary-container
-val LightTertiary = Color(0xFF31628D)                 // --color-tertiary
-val LightTertiaryContainer = Color(0xFF88B6E5)        // --color-tertiary-container
-val LightOnTertiaryContainer = Color(0xFF0D4771)      // --color-on-tertiary-container
-val LightSurfaceContainerLow = Color(0xFFF6F3F2)      // --color-surface-container-low
-val LightSurfaceContainer = Color(0xFFF0EDED)         // --color-surface-container
-val LightSurfaceContainerHigh = Color(0xFFEAE8E7)     // --color-surface-container-high
-val LightOutlineVariant = Color(0xFFDBC2B0)           // --color-outline-variant
-val Gold = Color(0xFFD4AF37)                          // --color-gold (same in both themes)
+// Shared Accent Palette (Electric Blue -> Indigo -> Violet)
+val GlassBlue = Color(0xFF4A90FF)
+val GlassPeriwinkle = Color(0xFF6376FF)
+val GlassViolet = Color(0xFF8156FF)
+val GlassGlowBlue = Color(0x555B86FF)
+val GlassGlowViolet = Color(0x448156FF)
 
-// ---- Dark: AMOLED Black + Orange Accent Palette ----
-val DarkBackground = Color(0xFF000000)                // Main background: pure AMOLED black (#000000)
-val DarkSecondaryBackground = Color(0xFF080808)       // Secondary background (#080808)
-val DarkCard = Color(0xFF101010)                      // Card background (#101010)
-val DarkElevatedSurface = Color(0xFF181818)           // Elevated surface (#181818)
-val DarkInputBackground = Color(0xFF141414)           // Input background (#141414)
+// Semantic Category & Status Colors
+val Gold = Color(0xFFF5C14A)                  // Featured star / Heritage icon
+val GlassAmber = Color(0xFFFF9F43)            // Spiritual icon / warm highlight
+val GlassSky = Color(0xFF4DA3FF)              // Nature icon
+val GlassTeal = Color(0xFF2DD4BF)             // Beaches / Eco / Downloaded check
+val ForestGreen = Color(0xFF22C55E)           // Verified / online / downloaded check
+val SosCrimson = Color(0xFFE53935)            // Emergency SOS primary button
+val SosCrimsonBright = Color(0xFFFF4D4D)      // Emergency SOS highlights
+val SosDarkTop = Color(0xFF47101A)            // Emergency SOS atmospheric gradient top
+val SosDarkMid = Color(0xFF1A090F)            // Emergency SOS atmospheric gradient mid
 
-val DarkPrimary = Color(0xFFFF8C00)                   // Primary orange (#FF8C00)
-val DarkPrimaryDark = Color(0xFFE67E00)               // Pressed orange (#E67E00)
-val DarkSecondaryOrange = Color(0xFFFFA726)           // Secondary orange (#FFA726)
-val DarkPrimaryContainer = Color(0xFFFF8C00)          // Primary container (#FF8C00)
-val DarkOnPrimary = Color(0xFF000000)                 // Black text for high contrast on orange
-val DarkOnPrimaryContainer = Color(0xFF000000)        // Black text for high contrast on orange container
+// ---- Light Mode: Cloud Periwinkle Frost ----
+val LightSurface = Color(0xFFF2F5FD)
+val LightBackgroundTop = Color(0xFFE8EEFF)
+val LightBackgroundBottom = Color(0xFFF5F6FC)
+val LightOnSurface = Color(0xFF11162B)
+val LightOnSurfaceVariant = Color(0xFF525C80)
+val LightPrimary = Color(0xFF4D6BFF)
+val LightPrimaryDark = Color(0xFF3950CC)
+val LightPrimaryContainer = Color(0xFF5B7CFA)
+val LightOnPrimaryContainer = Color(0xFFFFFFFF)
+val LightTertiary = Color(0xFF7B5CFA)
+val LightTertiaryContainer = Color(0xFFE5E9FF)
+val LightOnTertiaryContainer = Color(0xFF273170)
+val LightSurfaceContainerLow = Color(0xF5F5F8FF)
+val LightSurfaceContainer = Color(0xFAFFFFFF)
+val LightSurfaceContainerHigh = Color(0xF5EBF0FD)
+val LightOutlineVariant = Color(0xFFBFC8E8)
+val LightGlassFill = Color(0xD9FFFFFF)        // ~85% frosted white
+val LightGlassFillElevated = Color(0xF0FFFFFF)// ~94% frosted white
+val LightGlassBorder = Color(0xB3FFFFFF)
+val LightGlassStroke = Color(0x3D4D6BFF)
 
-val DarkTertiary = Color(0xFFFFA726)                  // Warm orange (#FFA726)
-val DarkTertiaryContainer = Color(0xFF181818)         // Elevated surface container (#181818)
-val DarkOnTertiaryContainer = Color(0xFFFFA726)       // Warm orange text
+// ---- Dark Mode: AMOLED Black + Ambient Glow Glass ----
+val DarkBackground = Color(0xFF000000)        // Pure AMOLED black base
+val DarkBackgroundMid = Color(0xFF050712)     // Subtle deep transition
+val DarkBackgroundGlow = Color(0xFF1D2452)    // Ambient indigo radial glow
+val DarkSecondaryBackground = Color(0xFF05060C)
+val DarkCard = Color(0xD40F1322)              // Crisp smoked glass base
+val DarkElevatedSurface = Color(0xE8171D33)   // Elevated smoked glass
+val DarkInputBackground = Color(0xD90E1220)   // Translucent search/input glass
 
-val DarkSurface = Color(0xFF101010)                   // Cards and surfaces: near-black #101010
-val DarkOnSurface = Color(0xFFFFFFFF)                 // Primary text: White (#FFFFFF)
-val DarkOnSurfaceVariant = Color(0xFFB3B3B3)          // Secondary text: Soft grey (#B3B3B3)
-val DarkMutedText = Color(0xFF777777)                 // Muted text: #777777
+val DarkPrimary = Color(0xFF6482FF)           // Electric periwinkle
+val DarkPrimaryDark = Color(0xFF4B67E5)
+val DarkSecondaryOrange = Color(0xFF8156FF)   // Violet accent
+val DarkPrimaryContainer = Color(0xFF5B7CFA)
+val DarkOnPrimary = Color(0xFFFFFFFF)
+val DarkOnPrimaryContainer = Color(0xFFFFFFFF)
 
-val DarkSurfaceContainerLowest = Color(0xFF000000)    // Pure AMOLED black (#000000)
-val DarkSurfaceContainerLow = Color(0xFF080808)       // Secondary background (#080808)
-val DarkSurfaceContainer = Color(0xFF101010)          // Card background (#101010)
-val DarkSurfaceContainerHigh = Color(0xFF181818)      // Elevated surface (#181818)
-val DarkSurfaceContainerHighest = Color(0xFF222222)   // #222222
-val DarkOutlineVariant = Color(0xFF292929)            // Divider and borders (#292929)
-val DarkOutline = Color(0xFF777777)                   // Muted border / outline (#777777)
-val DarkError = Color(0xFFFF5252)                     // Error (#FF5252)
-val DarkSuccess = Color(0xFF4CAF50)                   // Success (#4CAF50)
+val DarkTertiary = Color(0xFF8FA6FF)
+val DarkTertiaryContainer = Color(0xEB171D33)
+val DarkOnTertiaryContainer = Color(0xFFD6E0FF)
 
-// Misc raw values used verbatim around the web app (glass panels, glows, leaflet chrome)
-val LightGlassBg = Color(0xD9FBF9F8)                  // rgba(251,249,248,0.85)
-val DarkGlassBg = Color(0xEB000000)                   // AMOLED translucent black
-val LightGlowShadow = Color(0x99FF9933)               // rgba(255,153,51,0.6)
-val DarkGlowShadow = Color(0x33FF8C00)                // Subtle warm orange shadow (no neon glow)
+val DarkSurface = Color(0xF20D1120)           // Crisp near-opaque surface for menus/sheets/cards
+val DarkOnSurface = Color(0xFFF5F7FF)
+val DarkOnSurfaceVariant = Color(0xFFB4BEDE)
+val DarkMutedText = Color(0xFF7D88B0)
 
-// ---- Back-compat bridge for existing screen code ----
-// Every screen file (DiscoverScreen, ProfileScreen, DestinationDetailScreen, etc.) was
-// written against these three names as static top-level colors. They're kept as the same
-// names so no call site needs to change, but TerracottaPrimary/TerracottaDark are now
-// @Composable properties that read the app's *actual* active theme (LocalHiddenIndiaIsDark,
-// driven by ThemeController — see Theme.kt) instead of always returning the light-mode
-// value. This makes them flip saffron (#ff9933) -> mint green (#20ff8c) on dark mode exactly
-// like MaterialTheme.colorScheme.primary does, matching the web app's --color-primary swap.
+val DarkSurfaceContainerLowest = Color(0xFF000000)
+val DarkSurfaceContainerLow = Color(0xFA0A0D18)
+val DarkSurfaceContainer = Color(0xFA0D1120)
+val DarkSurfaceContainerHigh = Color(0xFC13182B)
+val DarkSurfaceContainerHighest = Color(0xFF1A2138)
+val DarkOutlineVariant = Color(0x47A3B4FF)    // Crisper hairline glass border on black
+val DarkOutline = Color(0xFF596696)
+val DarkError = Color(0xFFFF5A5F)
+val DarkSuccess = Color(0xFF2DD4BF)
+
+// Glass chrome helpers
+val LightGlassBg = Color(0xE0F2F5FD)
+val DarkGlassBg = Color(0xEB05070E)
+val DarkGlassFill = Color(0xD90E1220)         // ~85% smoked glass — readable on every backdrop
+val DarkGlassFillElevated = Color(0xED141A2E) // ~93% elevated glass — zero text bleed
+val DarkGlassBorderTop = Color(0x42FFFFFF)    // Crisper specular white top highlight
+val DarkGlassBorderBottom = Color(0x268CA4FF) // Soft indigo lower edge
+val LightGlowShadow = Color(0x405B7CFA)
+val DarkGlowShadow = Color(0x4D6482FF)
+
+// ---- Back-compat aliases for existing screen references ----
 val TerracottaPrimary: Color
     @Composable get() = if (LocalHiddenIndiaIsDark.current) DarkPrimary else LightPrimary
 val TerracottaDark: Color
     @Composable get() = if (LocalHiddenIndiaIsDark.current) DarkPrimaryDark else LightPrimaryDark
-val HeritageGold = Gold                               // was #D4A373; now the real --color-gold #D4AF37 (identical in both themes on web, so this one is correctly static)
-val ForestGreen = Color(0xFF059669)                   // eco/success green; web uses ad-hoc Tailwind emerald-600 for this, not a semantic token
+val HeritageGold = Gold
