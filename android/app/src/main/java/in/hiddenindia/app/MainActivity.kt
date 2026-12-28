@@ -18,6 +18,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -52,13 +58,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import `in`.hiddenindia.app.ui.components.AppBottomNavigation
-import `in`.hiddenindia.app.ui.components.FloatingAiButtons
-import `in`.hiddenindia.app.ui.components.HiddenIndiaTopBar
 import `in`.hiddenindia.app.ui.components.Screen
 import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.screens.AskPlaceScreen
 import `in`.hiddenindia.app.ui.screens.DestinationDetailScreen
-import `in`.hiddenindia.app.ui.screens.DiscoverScreen
 import `in`.hiddenindia.app.ui.screens.EmergencySOSScreen
 import `in`.hiddenindia.app.ui.screens.FavoritesScreen
 import `in`.hiddenindia.app.ui.screens.HomeScreen
@@ -100,9 +103,40 @@ class MainActivity : ComponentActivity() {
             HiddenIndiaTheme(darkTheme = isDark) {
                 GlassAmbientBackground(isDark = isDark) {
                     LocationPermissionRequester()
-                    HiddenIndiaRoot(authViewModel = authViewModelHolder, themeController = themeController)
+                    StatusBarSeparatedContent(isDark = isDark) {
+                        HiddenIndiaRoot(authViewModel = authViewModelHolder, themeController = themeController)
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Reserves a solid strip behind the phone's status bar, with a divider under it,
+ * so that no screen draws beneath the clock, battery and notification icons.
+ */
+@Composable
+private fun StatusBarSeparatedContent(isDark: Boolean, content: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(if (isDark) Color.Black else Color.White)
+        )
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFD6DEF5)
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                // Stops screens that already pad for the status bar from padding twice
+                .consumeWindowInsets(WindowInsets.statusBars)
+        ) {
+            content()
         }
     }
 }
@@ -203,7 +237,12 @@ private fun SessionCheckErrorScreen(message: String, onRetry: () -> Unit) {
 fun AuthNavHost(authViewModel: AuthViewModel, themeController: ThemeController) {
     val navController = rememberNavController()
     val mainViewModel: MainViewModel = viewModel()
-    NavHost(navController = navController, startDestination = "welcome") {
+    NavHost(
+        navController = navController,
+        startDestination = "welcome",
+        enterTransition = { fadeIn(tween(250)) },
+        exitTransition = { fadeOut(tween(180)) }
+    ) {
         composable("welcome") {
             WelcomeScreen(
                 viewModel = mainViewModel,
@@ -243,26 +282,10 @@ fun AppNavigationHost(
     val currentBase = currentRoute.substringBefore("?").substringBefore("/")
     val selectedDestination by viewModel.selectedDestination.collectAsState()
 
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val allDestinations by viewModel.allDestinations.collectAsState()
-    val darkTheme = themeController.isDark
     val isOfflineModeState by viewModel.isOfflineMode.collectAsState()
-    val currentUser by authViewModel.currentUser.collectAsState()
     val density = LocalDensity.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
 
-    // Full-bleed Midnight Glass screens render their own custom reference-style headers
-    val hideGlobalTopBar = currentBase in setOf(
-        Screen.Discover.route,
-        Screen.TripPlanner.route,
-        Screen.MapExplorer.route,
-        Screen.AskAi.route,
-        Screen.Vault.route,
-        Screen.Favorites.route,
-        "detail",
-        "emergency",
-        "profile"
-    )
     // Hide floating bottom dock inside full-focus Emergency SOS & Destination Detail flows
     val hideBottomBar = isImeOpen || currentBase in setOf("emergency")
 
@@ -303,35 +326,6 @@ fun AppNavigationHost(
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            if (!hideGlobalTopBar) {
-                HiddenIndiaTopBar(
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { query ->
-                        viewModel.searchQuery.value = query
-                    },
-                    onSearchSubmit = {
-                        if (currentRoute != Screen.Discover.route && currentRoute != "discover") {
-                            navigateToTab(Screen.Discover.route)
-                        }
-                    },
-                    isDarkTheme = darkTheme,
-                    onToggleTheme = { themeController.toggle() },
-                    onAvatarClick = { navigateToUtility("profile") },
-                    onSosClick = { navigateToUtility("emergency") },
-                    onOfflineStripClick = { navigateToTab(Screen.Vault.route) },
-                    avatarSrc = currentUser?.avatar,
-                    avatarName = currentUser?.name,
-                    isOfflineMode = isOfflineModeState && (currentRoute == Screen.Vault.route),
-                    onLogoClick = { navigateToTab(Screen.Discover.route) },
-                    destinations = allDestinations,
-                    onDestinationClick = { destId ->
-                        viewModel.selectDestinationById(destId)
-                        navController.navigate("detail/$destId")
-                    }
-                )
-            }
-        },
         bottomBar = {
             AnimatedVisibility(
                 visible = !hideBottomBar,
@@ -372,7 +366,6 @@ fun AppNavigationHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
                 .horizontalTabSwipe(
                     enabled = mainSwipeEnabled,
                     canSwipeLeft = mainSwipeEnabled && currentTabIndex < mainTabRoutes.lastIndex,
@@ -450,35 +443,9 @@ fun AppNavigationHost(
                         onOpenAiPlanner = {
                             navController.navigate(Screen.TripPlanner.route)
                         },
-                        onOpenSearch = {
-                            navController.navigate("discover")
-                        },
                         onOpenProfile = { navigateToUtility("profile") },
                         onOpenSos = { navigateToUtility("emergency") },
                         onOpenTranslator = { navigateToUtility("translator") }
-                    )
-                }
-
-                composable("discover") {
-                    DiscoverScreen(
-                        viewModel = viewModel,
-                        authViewModel = authViewModel,
-                        onDestinationClick = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId")
-                        },
-                        onOpenAiPlanner = {
-                            navController.navigate(Screen.TripPlanner.route)
-                        },
-                        onOpenAskAi = {
-                            navController.navigate("chat")
-                        },
-                        onOpenTranslator = {
-                            navController.navigate("translator")
-                        },
-                        onOpenMap = {
-                            navController.navigate(Screen.MapExplorer.route)
-                        }
                     )
                 }
 
@@ -507,24 +474,6 @@ fun AppNavigationHost(
                             onAskAi = { destination ->
                                 viewModel.selectedDestination.value = destination
                                 navController.navigate("chat")
-                            },
-                            onViewPlaceOnMap = { destinationId, placeId, lat, lng ->
-                                viewModel.pendingMapFocus.value = MainViewModel.MapFocusRequest(
-                                    destinationId = destinationId,
-                                    markerId = placeId,
-                                    lat = lat,
-                                    lng = lng,
-                                    section = "ALL"
-                                )
-                                val startId = navController.graph.findStartDestination().id
-                                navController.navigate("${Screen.MapExplorer.route}?offline=$isOfflineOnly") {
-                                    popUpTo(startId) {
-                                        inclusive = false
-                                        saveState = false
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = false
-                                }
                             },
                             isOfflineOnly = isOfflineOnly
                         )
@@ -616,7 +565,7 @@ fun AppNavigationHost(
                             viewModel.selectDestinationById(destId)
                             navController.navigate("detail/$destId")
                         },
-                        onOpenDiscover = { navController.navigate("discover") },
+                        onOpenDiscover = { navigateToTab(Screen.Discover.route) },
                         onOpenPlanner = { navigateToTab(Screen.TripPlanner.route) },
                         onOpenItinerary = { itineraryId ->
                             val saved = authViewModel.savedItineraries.value.find { it.id == itineraryId }
@@ -696,16 +645,6 @@ fun AppNavigationHost(
                         }
                     )
                 }
-            }
-
-            if (currentRoute == "discover") {
-                FloatingAiButtons(
-                    onOpenTranslator = { navController.navigate("translator") },
-                    onOpenAskAi = { navController.navigate("chat") },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = innerPadding.calculateBottomPadding())
-                )
             }
         }
     }

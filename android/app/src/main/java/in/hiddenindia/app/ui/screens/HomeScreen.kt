@@ -1,6 +1,7 @@
 package `in`.hiddenindia.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -92,6 +93,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,7 +155,6 @@ fun HomeScreen(
     themeController: ThemeController,
     onDestinationClick: (String) -> Unit,
     onOpenAiPlanner: () -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSos: () -> Unit,
     onOpenTranslator: () -> Unit,
@@ -169,12 +170,16 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val context = LocalContext.current
 
-    var selectedCategory by remember { mutableStateOf("All") }
-    var selectedState by remember { mutableStateOf("All") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var selectedState by rememberSaveable { mutableStateOf("All") }
+    var offlineOnly by rememberSaveable { mutableStateOf(false) }
+    var filterSheetOpen by remember { mutableStateOf(false) }
+    var reopenFilterSheet by remember { mutableStateOf(false) }
     var visibleLimit by remember { mutableStateOf(12) }
     var stateMenuExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedCategory, selectedState) {
+    LaunchedEffect(searchQuery, selectedCategory, selectedState, offlineOnly) {
         visibleLimit = 12
     }
 
@@ -205,14 +210,35 @@ fun HomeScreen(
         counts
     }
 
-    val filteredDestinations = remember(allDestinations, selectedCategory, selectedState) {
+    val filteredDestinations = remember(allDestinations, searchQuery, selectedCategory, selectedState, offlineOnly, downloadedPackIds) {
+        val query = searchQuery.trim()
         allDestinations.filter { d ->
             val matchesCategory = selectedCategory == "All" ||
                 d.category.equals(selectedCategory, ignoreCase = true) ||
                 d.secondaryCategories.any { it.equals(selectedCategory, ignoreCase = true) }
             val matchesState = selectedState == "All" || d.state.equals(selectedState, ignoreCase = true)
-            matchesCategory && matchesState
+            val matchesQuery = query.isEmpty() ||
+                d.name.contains(query, ignoreCase = true) ||
+                d.state.contains(query, ignoreCase = true) ||
+                d.places.any { it.name.contains(query, ignoreCase = true) }
+            matchesCategory && matchesState && matchesQuery &&
+                (!offlineOnly || d.id in downloadedPackIds)
         }
+    }
+    val categories = remember(allDestinations) {
+        listOf("All") + allDestinations.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val activeFilters = buildList<Pair<String, () -> Unit>> {
+        if (selectedCategory != "All") add(selectedCategory to { selectedCategory = "All" })
+        if (selectedState != "All") add(selectedState to { selectedState = "All" })
+        if (offlineOnly) add("Saved offline" to { offlineOnly = false })
+    }
+    val isFiltering = searchQuery.isNotBlank() || activeFilters.isNotEmpty()
+    val resetAll = {
+        searchQuery = ""
+        selectedCategory = "All"
+        selectedState = "All"
+        offlineOnly = false
     }
     val displayedDestinations = filteredDestinations.take(visibleLimit)
     val hasMore = filteredDestinations.size > visibleLimit
@@ -311,12 +337,11 @@ fun HomeScreen(
                     .padding(horizontal = 18.dp)
                     .height(50.dp)
                     .glassShape(shape = RoundedCornerShape(50), elevated = false, isDark = isDark)
-                    .clickable(onClick = onOpenSearch)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Filled.Search,
                         contentDescription = null,
@@ -324,18 +349,49 @@ fun HomeScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Search destinations...",
-                        fontFamily = Inter,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { innerTextField ->
+                            Box {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search destinations...",
+                                        fontFamily = Inter,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Icon(
+                        androidx.compose.material.icons.Icons.Filled.Close,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .size(20.dp)
+                            .clickable { searchQuery = "" }
                     )
                 }
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (activeFilters.isEmpty()) 0.16f else 0.40f))
+                        .clickable { filterSheetOpen = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -346,10 +402,13 @@ fun HomeScreen(
                     )
                 }
             }
+            Box(modifier = Modifier.animateContentSize()) {
+                if (activeFilters.isNotEmpty()) ActiveFilterChips(activeFilters)
+            }
         }
 
         // 3. Featured Hero Carousel
-        if (featuredList.isNotEmpty()) {
+        if (!isFiltering && featuredList.isNotEmpty()) {
             item {
                 val pagerState = rememberPagerState(pageCount = { featuredList.size })
                 Column(modifier = Modifier.padding(top = 18.dp)) {
@@ -498,71 +557,71 @@ fun HomeScreen(
         }
 
         // 4. Explore by Category — slidable glass strip with ALL categories
-        item {
-            val categoryItems = remember {
-                listOf(
-                    Triple("Heritage", Icons.Filled.AccountBalance, Gold),
-                    Triple("Nature", Icons.Filled.Forest, GlassSky),
-                    Triple("Spiritual", Icons.Filled.SelfImprovement, GlassAmber),
-                    Triple("Food", Icons.Filled.Restaurant, GlassTeal),
-                    Triple("Beaches", Icons.Filled.BeachAccess, Color(0xFF38BDF8)),
-                    Triple("Mountains", Icons.Filled.Landscape, Color(0xFF818CF8)),
-                    Triple("Adventure", Icons.Filled.Hiking, Color(0xFFFB7185)),
-                    Triple("Culture", Icons.Filled.Palette, Color(0xFFA78BFA)),
-                    Triple("Offbeat", Icons.Filled.Explore, Color(0xFF34D399)),
-                    Triple("Wildlife", Icons.Filled.Pets, Color(0xFFA3E635))
-                )
-            }
-            Column(modifier = Modifier.padding(top = 20.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Explore by Category",
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (selectedCategory == "All") "See all →" else "Reset",
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.clickable {
-                            if (selectedCategory == "All") onOpenSearch() else selectedCategory = "All"
-                        }
+        if (searchQuery.isBlank()) {
+            item(key = "category_tiles") {
+                val categoryItems = remember {
+                    listOf(
+                        Triple("Heritage", Icons.Filled.AccountBalance, Gold),
+                        Triple("Nature", Icons.Filled.Forest, GlassSky),
+                        Triple("Spiritual", Icons.Filled.SelfImprovement, GlassAmber),
+                        Triple("Food", Icons.Filled.Restaurant, GlassTeal),
+                        Triple("Beaches", Icons.Filled.BeachAccess, Color(0xFF38BDF8)),
+                        Triple("Mountains", Icons.Filled.Landscape, Color(0xFF818CF8)),
+                        Triple("Adventure", Icons.Filled.Hiking, Color(0xFFFB7185)),
+                        Triple("Culture", Icons.Filled.Palette, Color(0xFFA78BFA)),
+                        Triple("Offbeat", Icons.Filled.Explore, Color(0xFF34D399)),
+                        Triple("Wildlife", Icons.Filled.Pets, Color(0xFFA3E635))
                     )
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(categoryItems, key = { it.first }) { (label, icon, tint) ->
-                        GlassCategoryTile(
-                            label = label,
-                            icon = icon,
-                            tint = tint,
-                            selected = selectedCategory == label,
-                            onClick = { selectedCategory = if (selectedCategory == label) "All" else label },
-                            modifier = Modifier.width(84.dp),
-                            isDark = isDark
+                Column(modifier = Modifier.padding(top = 20.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Explore by Category",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (selectedCategory != "All") Text(
+                            text = "Reset",
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.clickable { selectedCategory = "All" }
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(categoryItems, key = { it.first }) { (label, icon, tint) ->
+                            GlassCategoryTile(
+                                label = label,
+                                icon = icon,
+                                tint = tint,
+                                selected = selectedCategory == label,
+                                onClick = { selectedCategory = if (selectedCategory == label) "All" else label },
+                                modifier = Modifier.width(84.dp),
+                                isDark = isDark
+                            )
+                        }
                     }
                 }
             }
         }
 
         // 5. Popular Destinations Horizontal Strip
-        if (popularList.isNotEmpty()) {
+        if (!isFiltering && popularList.isNotEmpty()) {
             item {
                 Column(modifier = Modifier.padding(top = 22.dp)) {
                     Row(
@@ -578,14 +637,6 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "See all →",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.clickable(onClick = onOpenSearch)
                         )
                     }
 
@@ -730,6 +781,19 @@ fun HomeScreen(
                 }
             }
         } else {
+            if (displayedDestinations.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("No places match", color = MaterialTheme.colorScheme.onSurface)
+                        androidx.compose.material3.TextButton(onClick = resetAll) {
+                            Text("Clear search and filters")
+                        }
+                    }
+                }
+            }
             items(displayedDestinations, key = { it.id }) { destination ->
                 Box(
                     modifier = Modifier
@@ -778,11 +842,36 @@ fun HomeScreen(
             stateCounts = stateCounts,
             selectedState = selectedState,
             isDark = isDark,
-            onDismiss = { stateMenuExpanded = false },
+            onDismiss = {
+                stateMenuExpanded = false
+                filterSheetOpen = reopenFilterSheet
+                reopenFilterSheet = false
+            },
             onSelect = { chosen ->
                 selectedState = chosen
                 stateMenuExpanded = false
+                filterSheetOpen = reopenFilterSheet
+                reopenFilterSheet = false
             }
+        )
+    }
+
+    if (filterSheetOpen) {
+        HomeFilterSheet(
+            categories = categories,
+            selectedCategory = selectedCategory,
+            selectedState = selectedState,
+            offlineOnly = offlineOnly,
+            resultCount = filteredDestinations.size,
+            onCategoryChange = { selectedCategory = it },
+            onChooseState = {
+                filterSheetOpen = false
+                reopenFilterSheet = true
+                stateMenuExpanded = true
+            },
+            onOfflineOnlyChange = { offlineOnly = it },
+            onReset = resetAll,
+            onDismiss = { filterSheetOpen = false }
         )
     }
 }

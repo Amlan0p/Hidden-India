@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,6 +110,9 @@ import `in`.hiddenindia.app.ui.theme.glassShape
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
 
+// Position of the map in the page's list: after the hero and the two sections below it
+private const val MAP_ITEM_INDEX = 3
+
 @Composable
 fun DestinationDetailScreen(
     destination: Destination,
@@ -117,7 +121,6 @@ fun DestinationDetailScreen(
     onBack: () -> Unit,
     onPlanTrip: (Destination) -> Unit,
     onAskAi: (Destination) -> Unit,
-    onViewPlaceOnMap: (destinationId: String, placeId: String, lat: Double, lng: Double) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
     isOfflineOnly: Boolean = false
 ) {
@@ -143,7 +146,19 @@ fun DestinationDetailScreen(
     }
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    var mapFocusTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var mapFocusTarget by remember(destination.id) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var mapFocusMarkerId by remember(destination.id) { mutableStateOf<String?>(null) }
+    var mapFocusNonce by remember(destination.id) { mutableIntStateOf(0) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // Scrolls up to this page's map and opens the popup for the tapped marker
+    fun showOnMap(markerId: String, lat: Double, lng: Double) {
+        mapFocusTarget = lat to lng
+        mapFocusMarkerId = markerId
+        mapFocusNonce++ // lets the same place be tapped again
+        scope.launch { listState.animateScrollToItem(MAP_ITEM_INDEX) }
+    }
     var emergencyFacilities by remember(destination.id) { mutableStateOf<NearestEmergencyResponse?>(null) }
     var isEmergencyLoading by remember(destination.id) { mutableStateOf(false) }
     var emergencyLookupFailed by remember(destination.id) { mutableStateOf(false) }
@@ -172,6 +187,7 @@ fun DestinationDetailScreen(
             .fillMaxSize()
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .horizontalTabSwipe(
@@ -614,6 +630,8 @@ fun DestinationDetailScreen(
                             onMarkerClick = {},
                             height = 340.dp,
                             focusTarget = mapFocusTarget,
+                            selectedMarkerId = mapFocusMarkerId,
+                            focusNonce = mapFocusNonce,
                             offlineOnly = isOfflineOnly,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -853,7 +871,7 @@ fun DestinationDetailScreen(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.testTag("btn_view_on_map_${place.id}").clickable {
-                                                onViewPlaceOnMap(destination.id, place.id, coords.lat, coords.lng)
+                                                showOnMap(place.id, coords.lat, coords.lng)
                                             }
                                         ) {
                                             Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))
@@ -936,7 +954,7 @@ fun DestinationDetailScreen(
                                         modifier = Modifier
                                             .testTag("btn_view_on_map_$foodMarkerId")
                                             .clickable {
-                                                onViewPlaceOnMap(destination.id, foodMarkerId, foodCoords.lat, foodCoords.lng)
+                                                showOnMap(foodMarkerId, foodCoords.lat, foodCoords.lng)
                                             }
                                     ) {
                                         Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))
@@ -1033,7 +1051,7 @@ fun DestinationDetailScreen(
                                         modifier = Modifier
                                             .testTag("btn_view_on_map_${exp.id}")
                                             .clickable {
-                                                onViewPlaceOnMap(destination.id, exp.id, expCoords.lat, expCoords.lng)
+                                                showOnMap(exp.id, expCoords.lat, expCoords.lng)
                                             }
                                     ) {
                                         Icon(Icons.Default.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))

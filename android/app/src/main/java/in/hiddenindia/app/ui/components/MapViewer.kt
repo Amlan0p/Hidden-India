@@ -466,6 +466,8 @@ fun MapViewer(
                                 val loc = getTag(tagUserLoc) as? Pair<*, *>
                                 if (loc != null && loc.first is Double && loc.second is Double) {
                                     view?.evaluateJavascript("setUserLocation(${loc.first}, ${loc.second}, null)", null)
+                                    // Remember it was sent, so the next tap doesn't re-center the map
+                                    setTag(tagLastSentUserLoc, loc)
                                 }
                                 if (target != null && target.first is Double && target.second is Double) {
                                     val idArg = if (targetMarkerId != null) JSONObject.quote(targetMarkerId) else "null"

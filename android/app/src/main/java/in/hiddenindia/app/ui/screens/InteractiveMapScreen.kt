@@ -322,6 +322,8 @@ fun InteractiveMapScreen(
                 markers = markers,
                 userLocation = if (isMyLocation) userCoords else null,
                 onMarkerClick = { markerId ->
+                    // Drop any earlier "focus here" request so it can't pull the map away
+                    focusTarget = null
                     selectedMarkerId = markerId
                 },
                 height = 600.dp,

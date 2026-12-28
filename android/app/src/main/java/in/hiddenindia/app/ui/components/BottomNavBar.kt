@@ -108,7 +108,7 @@ fun AppBottomNavigation(
 
     val selectedIndex = NavItems.indexOfFirst { screen ->
         baseRoute == screen.route ||
-            (screen == Screen.Discover && baseRoute in listOf("home", "discover")) ||
+            (screen == Screen.Discover && baseRoute == "home") ||
             (screen == Screen.AskAi && baseRoute == "chat")
     }
 

@@ -421,6 +421,21 @@
     var activeMarkerId = null;
     var isRebuildingMarkers = false;
     var lastMarkersData = null;
+    var pendingTapId = null;
+    map.on('click', function () { pendingTapId = null; });
+
+    // One tap must always end with the popup showing, even if the app's reaction closes it
+    function ensurePopup(id) {
+      [120, 400].forEach(function (delay) {
+        setTimeout(function () {
+          var marker = markersById[id];
+          if (pendingTapId !== id || !marker || marker.isPopupOpen()) return;
+          activeMarkerId = id;
+          marker.openPopup();
+          if (window.Android && window.Android.onMarkerClick) window.Android.onMarkerClick(id);
+        }, delay);
+      });
+    }
 
     // Called from Kotlin: setMarkers([{id,lat,lng,name,kind,isCenter,image,description,
     // category,insiderTip,bestTimeOfDay,estimatedCost}], skipFit)
@@ -451,6 +466,8 @@
           });
           marker.on('click', function () {
             activeMarkerId = p.id;
+            pendingTapId = p.id;
+            ensurePopup(p.id);
             if (window.Android && window.Android.onMarkerClick) {
               window.Android.onMarkerClick(p.id);
             }

@@ -90,7 +90,7 @@ class HiddenIndiaApplication : Application(), ImageLoaderFactory {
             .okHttpClient(okHttpClient)
             .allowRgb565(true)
             .allowHardware(true)
-            .crossfade(100)
+            .crossfade(280)
             .respectCacheHeaders(false) // aggressively cache Wikimedia thumbnails on disk to avoid re-downloading
             .memoryCache {
                 MemoryCache.Builder(this)

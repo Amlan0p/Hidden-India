@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import `in`.hiddenindia.app.ui.theme.shimmer
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -157,7 +158,7 @@ fun WikiVerifiedImage(
                     .data(currentImage)
                     .precision(Precision.INEXACT)
                     .allowHardware(true)
-                    .crossfade(100)
+                    .crossfade(280)
                 if (isThumbnail) {
                     builder.size(500, 380)
                 } else {
@@ -172,6 +173,18 @@ fun WikiVerifiedImage(
                     builder.networkCachePolicy(CachePolicy.DISABLED)
                 }
                 builder.build()
+            }
+            if (isLoadingImage) {
+                ThemedImagePlaceholder(
+                    query = query,
+                    category = category,
+                    isShimmering = false,
+                    isLoading = true,
+                    contentAlignment = placeholderAlignment,
+                    contentTopPadding = placeholderTopPadding,
+                    compact = compactPlaceholder,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             AsyncImage(
                 model = request,
@@ -196,18 +209,6 @@ fun WikiVerifiedImage(
                     }
                 }
             )
-            if (isLoadingImage) {
-                ThemedImagePlaceholder(
-                    query = query,
-                    category = category,
-                    isShimmering = false,
-                    isLoading = true,
-                    contentAlignment = placeholderAlignment,
-                    contentTopPadding = placeholderTopPadding,
-                    compact = compactPlaceholder,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
         } else {
             val showSpinner = isResolving || isPendingAutoRetry
             ThemedImagePlaceholder(
@@ -317,7 +318,7 @@ fun SmartNetworkImage(
                     .size(if (highRes) 1080 else 560, if (highRes) 720 else 420)
                     .precision(Precision.INEXACT)
                     .allowHardware(true)
-                    .crossfade(100)
+                    .crossfade(280)
                     .apply {
                         if (retryNonce > 0) {
                             setParameter("retry_nonce", retryNonce)
@@ -328,6 +329,18 @@ fun SmartNetworkImage(
                         }
                     }
                     .build()
+            }
+            if (isLoading && !previewLoaded) {
+                ThemedImagePlaceholder(
+                    query = query,
+                    category = category,
+                    isShimmering = false,
+                    isLoading = true,
+                    contentAlignment = placeholderAlignment,
+                    contentTopPadding = placeholderTopPadding,
+                    compact = compactPlaceholder,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             AsyncImage(
                 model = request,
@@ -358,18 +371,6 @@ fun SmartNetworkImage(
                     }
                 }
             )
-            if (isLoading && !previewLoaded) {
-                ThemedImagePlaceholder(
-                    query = query,
-                    category = category,
-                    isShimmering = false,
-                    isLoading = true,
-                    contentAlignment = placeholderAlignment,
-                    contentTopPadding = placeholderTopPadding,
-                    compact = compactPlaceholder,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
         } else if (!previewLoaded) {
             val stillTrying = isPendingAutoRetry
             ThemedImagePlaceholder(
@@ -471,37 +472,7 @@ fun ThemedImagePlaceholder(
         }
 
         if (isLoading) {
-            if (compact) {
-                CircularProgressIndicator(
-                    modifier = positionedModifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = positionedModifier
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "Loading image…",
-                        style = compactTextStyle.copy(
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Box(Modifier.fillMaxSize().shimmer())
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,5 +1,6 @@
 package `in`.hiddenindia.app.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +100,9 @@ fun HiddenIndiaTheme(
             colorScheme = colorScheme,
             typography = Typography,
             shapes = Shapes,
-            content = content
+            content = {
+                CompositionLocalProvider(LocalIndication provides PressScaleIndication, content = content)
+            }
         )
     }
 }
