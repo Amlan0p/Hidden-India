@@ -895,18 +895,63 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
 
   // Round only for caching so nearby requests share a result while the nearest
   // distance calculation still uses the user's exact coordinates.
-  const cacheKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const cacheKey = `v2:${lat.toFixed(3)},${lng.toFixed(3)}`;
   const hit = emergencyCache.get(cacheKey);
   if (hit && Date.now() - hit.at < EMERGENCY_CACHE_TTL_MS) {
     return res.json(hit.data);
   }
+
+  const EXCLUDED_HOSPITAL_TAGS = new Set([
+    'clinic', 'doctor', 'doctors', 'dentist', 'pharmacy', 'laboratory',
+    'optometrist', 'physiotherapist', 'psychotherapist', 'veterinary',
+    'birthing_centre', 'alternative', 'blood_donation'
+  ]);
+  const EXCLUDED_GEOAPIFY_CATS = new Set([
+    'healthcare.clinic_or_praxis', 'healthcare.dentist', 'healthcare.pharmacy',
+    'healthcare.veterinary', 'healthcare.laboratory'
+  ]);
+  const NON_HOSPITAL_NAME_RE = /\b(clinic|clinics|polyclinic|dispensary|dental|dentist|orthodont\w*|optometry|optical|eyewear|pathology|path\s+lab|diagnostic|diagnostics|x-?ray|sonography|ultrasound|scan\s+cent(?:re|er)|blood\s+bank|pharmacy|medical\s+store|chemist|druggist|physiotherap\w*|chiropract\w*|homeopath\w*|homoeopath\w*|ayurved\w*|unani|naturopath\w*|acupunctur\w*|vet|veterinary|animal\s+hospital|pet\s+hospital|skin\s+care|dermatolog\w*|cosmetic|hair\s+transplant|fertility|ivf|chambers?|consultation)\b/i;
+  const SPECIALTY_HOSPITAL_RE = /\b(eye\s+hospital|dental\s+hospital|skin\s+hospital|maternity\s+home|ent\s+hospital|ortho\w*\s+hospital|cancer\s+hospital|child(?:ren)?(?:'s)?\s+clinic|primary\s+health\s+cent(?:re|er)|phc|sub\s+cent(?:re|er)|nursing\s+clinic)\b/i;
+  const MAJOR_HOSPITAL_RE = /\b(government\s+hospital|govt\.?\s+hospital|district\s+hospital|civil\s+hospital|general\s+hospital|medical\s+college|aiims|sadar\s+hospital|sub[- ]?district\s+hospital|taluka\s+hospital|community\s+health\s+cent(?:re|er)|multi[- ]?special\w*|super[- ]?special\w*|trauma\s+cent(?:re|er)|multispecial\w*|hospital|infirmary)\b/i;
+
+  const classifyHospital = (name: string, tags: any = {}, categories: string[] = []): number => {
+    const healthcare = String(tags?.healthcare || '').toLowerCase().trim();
+    const isEmergencyYes = String(tags?.emergency || '').toLowerCase() === 'yes';
+    const beds = parseInt(String(tags?.beds || '0'), 10) || 0;
+    const hasExcludedCat = Array.isArray(categories) && categories.some((c) => EXCLUDED_GEOAPIFY_CATS.has(String(c)));
+
+    if ((EXCLUDED_HOSPITAL_TAGS.has(healthcare) || hasExcludedCat) && !isEmergencyYes) return 2;
+    if (NON_HOSPITAL_NAME_RE.test(name) && !isEmergencyYes) return 2;
+    if (SPECIALTY_HOSPITAL_RE.test(name) && !isEmergencyYes && beds < 20) return 1;
+    if (isEmergencyYes || beds >= 20 || MAJOR_HOSPITAL_RE.test(name)) return 0;
+    if (healthcare === 'hospital') return 0;
+    return 1;
+  };
+
+  const dedupeAndSort = (items: any[]) => {
+    const seen = new Set<string>();
+    return items.filter((item: any) => {
+      const key = item.name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a: any, b: any) => a.distanceKm - b.distanceKm);
+  };
+
+  const selectRankedHospitals = (items: any[]) => {
+    const tier0 = items.filter((i: any) => i._tier === 0);
+    const tier1 = items.filter((i: any) => i._tier === 1);
+    const chosen = tier0.length > 0 ? tier0 : tier1;
+    return dedupeAndSort(chosen).map(({ _tier, ...rest }: any) => rest);
+  };
 
   // If Geoapify API key is set, use Geoapify Places API for fast, parallel place discovery
   const geoapifyApiKey = process.env.GEOAPIFY_API_KEY;
   if (geoapifyApiKey) {
     try {
       const fetchGeoapifyPlaces = async (category: string, radiusM: number) => {
-        const url = `https://api.geoapify.com/v2/places?categories=${category}&filter=circle:${lng},${lat},${radiusM}&bias=proximity:${lng},${lat}&limit=20&apiKey=${geoapifyApiKey}`;
+        const isHospital = category.includes('hospital');
+        const url = `https://api.geoapify.com/v2/places?categories=${category}&filter=circle:${lng},${lat},${radiusM}&bias=proximity:${lng},${lat}&limit=25&apiKey=${geoapifyApiKey}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
         try {
@@ -921,8 +966,12 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
             if (!Number.isFinite(Number(fLat)) || !Number.isFinite(Number(fLng))) return null;
             const name = props.name || props.address_line1 || props.formatted;
             if (!name) return null;
+            const tier = isHospital
+              ? classifyHospital(name, props.datasource?.raw?.tags || props.datasource?.raw || {}, props.categories || [])
+              : 0;
+            if (isHospital && tier >= 2) return null;
             const address = props.formatted || [props.address_line1, props.city, props.state].filter(Boolean).join(', ');
-            const defaultPhone = category.includes('hospital') ? '108' : '112';
+            const defaultPhone = isHospital ? '108' : '112';
             const phone = props.contact?.phone || props.datasource?.raw?.phone || defaultPhone;
             const distKm = props.distance ? Math.round((props.distance / 1000) * 10) / 10 : Math.round(distanceKm(lat, lng, Number(fLat), Number(fLng)) * 10) / 10;
             return {
@@ -931,19 +980,12 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
               phone,
               lat: Number(fLat),
               lng: Number(fLng),
-              distanceKm: distKm
+              distanceKm: distKm,
+              ...(isHospital ? { _tier: tier } : {})
             };
           }).filter(Boolean);
 
-          const seen = new Set<string>();
-          const unique = items.filter((item: any) => {
-            const key = item.name.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-
-          return unique.sort((a: any, b: any) => a.distanceKm - b.distanceKm);
+          return isHospital ? items : dedupeAndSort(items);
         } catch (err) {
           return [];
         } finally {
@@ -952,34 +994,27 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
       };
 
       // Search hospitals and police stations simultaneously in parallel (initial 5 km)
-      let [hospitals, policeStations] = await Promise.all([
+      let [hospitalRaw, policeStations] = await Promise.all([
         fetchGeoapifyPlaces('healthcare.hospital', 5000),
         fetchGeoapifyPlaces('service.police', 5000)
       ]);
+      let hospitals = selectRankedHospitals(hospitalRaw);
 
-      // If fewer than 2 results found in 5 km, expand radius to 15 km to ensure adequate choices
+      // Expand radius to 15 km / 30 km if fewer than 2 real hospitals are found
       if (hospitals.length < 2) {
-        const expandedHospitals = await fetchGeoapifyPlaces('healthcare.hospital', 15000);
-        const merged = [...hospitals, ...expandedHospitals];
-        const seen = new Set<string>();
-        hospitals = merged.filter((item: any) => {
-          const key = item.name.toLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        }).sort((a: any, b: any) => a.distanceKm - b.distanceKm);
+        const expandedRaw = await fetchGeoapifyPlaces('healthcare.hospital', 15000);
+        hospitalRaw = [...hospitalRaw, ...expandedRaw];
+        hospitals = selectRankedHospitals(hospitalRaw);
+      }
+      if (hospitals.length === 0) {
+        const wideRaw = await fetchGeoapifyPlaces('healthcare.hospital', 30000);
+        hospitalRaw = [...hospitalRaw, ...wideRaw];
+        hospitals = selectRankedHospitals(hospitalRaw);
       }
 
       if (policeStations.length < 2) {
         const expandedPolice = await fetchGeoapifyPlaces('service.police', 15000);
-        const merged = [...policeStations, ...expandedPolice];
-        const seen = new Set<string>();
-        policeStations = merged.filter((item: any) => {
-          const key = item.name.toLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        }).sort((a: any, b: any) => a.distanceKm - b.distanceKm);
+        policeStations = dedupeAndSort([...policeStations, ...expandedPolice]);
       }
 
       if (hospitals.length > 0 || policeStations.length > 0) {
@@ -1025,12 +1060,22 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
     };
   };
 
-  const nearestOf = (elements: any[], amenity: string) =>
-    elements
+  const listOf = (elements: any[], amenity: string) => {
+    const mapped = elements
       .filter((el: any) => el.tags?.amenity === amenity)
-      .map(toResult)
-      .filter(Boolean)
-      .sort((a: any, b: any) => a.distanceKm - b.distanceKm)[0] || null;
+      .map((el: any) => {
+        const resObj = toResult(el);
+        if (!resObj) return null;
+        if (amenity === 'hospital') {
+          const tier = classifyHospital(resObj.name, el.tags || {});
+          if (tier >= 2) return null;
+          return { ...resObj, _tier: tier };
+        }
+        return resObj;
+      })
+      .filter(Boolean);
+    return amenity === 'hospital' ? selectRankedHospitals(mapped) : dedupeAndSort(mapped);
+  };
 
   /**
    * Query a single facility type from one Overpass mirror.
@@ -1101,22 +1146,27 @@ app.get('/api/geo/nearest-emergency', async (req: Request, res: Response) => {
     let hospitalElements = await lookupFacility('hospital', 10000);
     let policeElements = await lookupFacility('police', 10000);
 
-    let hospital = hospitalElements ? nearestOf(hospitalElements, 'hospital') : null;
-    let police = policeElements ? nearestOf(policeElements, 'police') : null;
+    let hospitalList = hospitalElements ? listOf(hospitalElements, 'hospital') : [];
+    let policeList = policeElements ? listOf(policeElements, 'police') : [];
 
-    // If a provider successfully answered but there was no named facility nearby,
+    // If a provider successfully answered but there was no verified facility nearby,
     // widen only that facility type to 50 km. Do not repeat a total provider outage.
-    if (!hospital && hospitalElements !== null) {
+    if (hospitalList.length === 0 && hospitalElements !== null) {
       hospitalElements = await lookupFacility('hospital', 50000);
-      hospital = hospitalElements ? nearestOf(hospitalElements, 'hospital') : null;
+      hospitalList = hospitalElements ? listOf(hospitalElements, 'hospital') : [];
     }
 
-    if (!police && policeElements !== null) {
+    if (policeList.length === 0 && policeElements !== null) {
       policeElements = await lookupFacility('police', 50000);
-      police = policeElements ? nearestOf(policeElements, 'police') : null;
+      policeList = policeElements ? listOf(policeElements, 'police') : [];
     }
 
-    const payload = { hospital, police };
+    const payload = {
+      hospital: hospitalList[0] || null,
+      police: policeList[0] || null,
+      hospitalList,
+      policeList
+    };
 
     // Cache successful provider responses, including a legitimate no-result.
     // Do not cache a total provider outage.

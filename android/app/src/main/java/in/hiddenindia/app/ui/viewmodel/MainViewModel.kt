@@ -96,8 +96,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 OfflineTileCache.downloadTiles(context, tiles)
                             } else 0 to 0
                         }
+                        val emergencyJob = async {
+                            if (geoRepository.getCachedEmergencyForDestination(dest.id) == null) {
+                                val res = geoRepository.getNearestEmergencyFacilities(dest.coordinates.lat, dest.coordinates.lng)
+                                if (res is ApiResult.Success) {
+                                    geoRepository.saveEmergencyForDestination(dest.id, dest.coordinates.lat, dest.coordinates.lng, res.data)
+                                }
+                            }
+                        }
                         imgJob.await()
                         tileJob.await()
+                        emergencyJob.await()
                     } finally {
                         _downloadingPackIds.value = _downloadingPackIds.value - dest.id
                     }
@@ -276,8 +285,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             OfflineTileCache.downloadTiles(context, tiles)
                         } else 0 to 0
                     }
+                    val emergencyJob = async {
+                        val res = geoRepository.getNearestEmergencyFacilities(destination.coordinates.lat, destination.coordinates.lng)
+                        if (res is ApiResult.Success) {
+                            geoRepository.saveEmergencyForDestination(destination.id, destination.coordinates.lat, destination.coordinates.lng, res.data)
+                        }
+                    }
                     imgJob.await()
                     tileJob.await()
+                    emergencyJob.await()
                 } finally {
                     _downloadingPackIds.value = _downloadingPackIds.value - destId
                 }
@@ -291,11 +307,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (toDelete.isNotEmpty()) {
                     OfflineTileCache.deleteCachedTiles(context, toDelete.toList())
                 }
-                // Delete cached images that are not referenced by other remaining downloaded destinations
+                // Delete cached images and emergency data that are not shared by other downloaded destinations
                 val remaining = _allDestinations.value.filter {
                     _downloadedPackIds.value.contains(it.id) && it.id != destId
                 }
                 OfflineImageCache.deleteCachedImagesForDestination(context, destination, remaining)
+                val destKey = String.format(java.util.Locale.US, "%.2f,%.2f", destination.coordinates.lat, destination.coordinates.lng)
+                val keepCoord = remaining.any {
+                    String.format(java.util.Locale.US, "%.2f,%.2f", it.coordinates.lat, it.coordinates.lng) == destKey
+                }
+                geoRepository.deleteCachedEmergencyForDestination(destination.id, destination.coordinates.lat, destination.coordinates.lng, keepCoord)
             }
         }
     }
@@ -512,6 +533,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isEmergencyLoading: StateFlow<Boolean> = _isEmergencyLoading
     private val _emergencyError = MutableStateFlow<String?>(null)
     val emergencyError: StateFlow<String?> = _emergencyError
+
+    fun getCachedEmergencyForDestination(destinationId: String): NearestEmergencyResponse? =
+        geoRepository.getCachedEmergencyForDestination(destinationId)
+
+    fun saveEmergencyForDestination(destinationId: String, lat: Double, lng: Double, data: NearestEmergencyResponse) {
+        geoRepository.saveEmergencyForDestination(destinationId, lat, lng, data)
+    }
 
     /**
      * Looks up the nearest verified hospital and police station via GeoRepository

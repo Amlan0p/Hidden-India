@@ -152,6 +152,12 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
         sosLog("SOS LOCATION:\nlatitude = ${d.coordinates.lat}")
         sosLog("SOS LOCATION:\nlongitude = ${d.coordinates.lng}")
         sosLog("SOS LOCATION:\nsource = manual selection (${d.name})")
+        val cached = viewModel?.getCachedEmergencyForDestination(d.id)
+            ?: geoRepository.getCachedEmergencyForDestination(d.id)
+        if (cached != null) {
+            liveFacilities = cached
+            manualLookupFailed = false
+        }
         val result = if (viewModel != null) {
             viewModel.getNearestEmergencyFacilities(d.coordinates.lat, d.coordinates.lng)
         } else {
@@ -163,8 +169,10 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
                 manualLookupFailed = false
             }
             is ApiResult.Failure -> {
-                liveFacilities = null
-                manualLookupFailed = true
+                if (cached == null) {
+                    liveFacilities = null
+                    manualLookupFailed = true
+                }
             }
         }
         isLookingUpManual = false

@@ -87,6 +87,44 @@ class DirectOsmEmergencyService(
             }
         }
 
+    private val excludedHospitalTags = setOf(
+        "clinic", "doctor", "doctors", "dentist", "pharmacy", "laboratory",
+        "optometrist", "physiotherapist", "psychotherapist", "veterinary",
+        "birthing_centre", "alternative", "blood_donation"
+    )
+    private val nonHospitalNameRegex = Regex(
+        """\b(clinic|clinics|polyclinic|dispensary|dental|dentist|orthodont\w*|optometry|optical|eyewear|pathology|path\s+lab|diagnostic|diagnostics|x-?ray|sonography|ultrasound|scan\s+cent(?:re|er)|blood\s+bank|pharmacy|medical\s+store|chemist|druggist|physiotherap\w*|chiropract\w*|homeopath\w*|homoeopath\w*|ayurved\w*|unani|naturopath\w*|acupunctur\w*|vet|veterinary|animal\s+hospital|pet\s+hospital|skin\s+care|dermatolog\w*|cosmetic|hair\s+transplant|fertility|ivf|chambers?|consultation)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val specialtyHospitalRegex = Regex(
+        """\b(eye\s+hospital|dental\s+hospital|skin\s+hospital|maternity\s+home|ent\s+hospital|ortho\w*\s+hospital|cancer\s+hospital|child(?:ren)?(?:'s)?\s+clinic|primary\s+health\s+cent(?:re|er)|phc|sub\s+cent(?:re|er)|nursing\s+clinic)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val majorHospitalRegex = Regex(
+        """\b(government\s+hospital|govt\.?\s+hospital|district\s+hospital|civil\s+hospital|general\s+hospital|medical\s+college|aiims|sadar\s+hospital|sub[- ]?district\s+hospital|taluka\s+hospital|community\s+health\s+cent(?:re|er)|multi[- ]?special\w*|super[- ]?special\w*|trauma\s+cent(?:re|er)|multispecial\w*|hospital|infirmary)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Classifies a hospital candidate so small clinics/labs/pharmacies/vets don't beat
+     * real general/emergency hospitals that happen to be slightly further away:
+     *  - 0: Verified general/emergency hospital
+     *  - 1: Specialty hospital / PHC / maternity home (fallback if no Tier 0 nearby)
+     *  - 2: Small clinic, dental, diagnostic, pharmacy, or veterinary facility (excluded)
+     */
+    private fun classifyHospital(name: String, tags: JSONObject): Int {
+        val healthcare = tags.optString("healthcare").lowercase().trim()
+        val isEmergencyYes = tags.optString("emergency").equals("yes", ignoreCase = true)
+        val beds = tags.optString("beds").toIntOrNull() ?: 0
+
+        if (healthcare in excludedHospitalTags && !isEmergencyYes) return 2
+        if (nonHospitalNameRegex.containsMatchIn(name) && !isEmergencyYes) return 2
+        if (specialtyHospitalRegex.containsMatchIn(name) && !isEmergencyYes && beds < 20) return 1
+        if (isEmergencyYes || beds >= 20 || majorHospitalRegex.containsMatchIn(name)) return 0
+        if (healthcare == "hospital") return 0
+        return 1
+    }
+
     private suspend fun fetchAmenityWithFallback(
         amenity: String,
         userLat: Double,
@@ -99,7 +137,7 @@ class DirectOsmEmergencyService(
             return initial
         }
 
-        // Expand radius to 15 km if insufficient results in 5 km
+        // Expand radius to 15 km if no verified facility in 5 km
         val secondary = fetchAmenity(amenity, 15000, userLat, userLng, onProviderSuccess)
         if (secondary.first.isNotEmpty()) {
             return secondary
@@ -118,7 +156,7 @@ class DirectOsmEmergencyService(
     ): Pair<List<EmergencyFacility>, String?> {
         val query = """
             [out:json][timeout:15];
-            nwr["amenity"="$amenity"](around:$radiusMeters,$userLat,$userLng);
+            nwr["amenity"="$amenity"]["name"](around:$radiusMeters,$userLat,$userLng);
             out center;
         """.trimIndent()
 
@@ -149,12 +187,16 @@ class DirectOsmEmergencyService(
                     val json = JSONObject(bodyString)
                     val elements = json.optJSONArray("elements") ?: return@use
 
-                    val facilities = mutableListOf<EmergencyFacility>()
+                    val tier0 = mutableListOf<EmergencyFacility>()
+                    val tier1 = mutableListOf<EmergencyFacility>()
                     for (i in 0 until elements.length()) {
                         val el = elements.optJSONObject(i) ?: continue
                         val tags = el.optJSONObject("tags") ?: continue
                         val name = tags.optString("name").trim()
                         if (name.isEmpty()) continue
+
+                        val tier = if (amenity == "hospital") classifyHospital(name, tags) else 0
+                        if (tier >= 2) continue
 
                         val elLat: Double
                         val elLng: Double
@@ -181,22 +223,22 @@ class DirectOsmEmergencyService(
                             ?: tags.optString("contact:phone").takeIf { it.isNotBlank() }
                             ?: defaultPhone
 
-                        facilities.add(
-                            EmergencyFacility(
-                                name = name,
-                                address = address,
-                                phone = phone,
-                                distanceKm = distanceKm,
-                                lat = elLat,
-                                lng = elLng
-                            )
+                        val facility = EmergencyFacility(
+                            name = name,
+                            address = address,
+                            phone = phone,
+                            distanceKm = distanceKm,
+                            lat = elLat,
+                            lng = elLng
                         )
+                        if (tier == 0) tier0.add(facility) else tier1.add(facility)
                     }
 
-                    if (facilities.isNotEmpty()) {
+                    val selected = if (tier0.isNotEmpty()) tier0 else tier1
+                    if (selected.isNotEmpty()) {
                         onProviderSuccess(endpoint)
-                        facilities.sortBy { it.distanceKm }
-                        return Pair(facilities, endpoint)
+                        selected.sortBy { it.distanceKm }
+                        return Pair(selected, endpoint)
                     }
                 }
             } catch (e: Exception) {

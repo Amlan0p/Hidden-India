@@ -92,14 +92,41 @@ object OfflineTileCache {
         return tiles
     }
 
+    private fun addPaddedTileBox(
+        target: MutableSet<TileCoord>,
+        bbox: List<Double>,
+        minZoom: Int,
+        maxZoom: Int,
+        tilePad: Int
+    ) {
+        if (bbox.size < 4) return
+        val (minLat, minLng, maxLat, maxLng) = listOf(bbox[0], bbox[1], bbox[2], bbox[3])
+        for (z in minZoom..maxZoom) {
+            val maxIndex = (1 shl z) - 1
+            val xRawMin = lonToTileX(minLng, z)
+            val xRawMax = lonToTileX(maxLng, z)
+            val yRawMin = latToTileY(maxLat, z)
+            val yRawMax = latToTileY(minLat, z)
+            val xStart = (min(xRawMin, xRawMax) - tilePad).coerceIn(0, maxIndex)
+            val xEnd = (max(xRawMin, xRawMax) + tilePad).coerceIn(0, maxIndex)
+            val yStart = (min(yRawMin, yRawMax) - tilePad).coerceIn(0, maxIndex)
+            val yEnd = (max(yRawMin, yRawMax) + tilePad).coerceIn(0, maxIndex)
+            for (x in xStart..xEnd) {
+                for (y in yStart..yEnd) {
+                    target.add(TileCoord(z, x, y))
+                }
+            }
+        }
+    }
+
     /**
      * Fast, black-screen-free offline tile set for a destination:
      * - z8..10 overview covering the union of osmBoundingBox + all place/food/experience pins
-     *   (+0.04° padding) so wide destinations (Kutch, Pangong, Nubra, etc.) never open blank
-     *   when fitBounds zooms out past z11.
-     * - z11..13 covering osmBoundingBox, plus 3×3 tiles at z11..12 around every pin.
+     *   (+0.04° padding) AND padded by ±1 tile on every side so destinations that fit inside a
+     *   single z8/z9 tile (e.g. Jagdalpur) never open with a lonely square surrounded by black.
+     * - z11 covering the full union box (+1 tile padding? no, tight union keeps tile count small),
+     *   z12..13 covering osmBoundingBox, plus 3×3 tiles at z11..12 around every pin.
      * - z14 street-level tiles (3×3 around center + every place/food/experience pin).
-     * ~182 tiles avg vs ~551 previously (still 3× fewer tiles with full initial visibility).
      */
     fun computeOptimizedTileList(destination: Destination): List<TileCoord> {
         val bbox = destination.osmBoundingBox ?: return emptyList()
@@ -117,33 +144,50 @@ object OfflineTileCache {
         val pad = 0.04
 
         val result = linkedSetOf<TileCoord>()
-        // Wide overview zoom levels so fitBounds never lands on missing tiles
+        // Wide overview zoom levels padded by ±1 tile on every side so the full viewport is
+        // filled (3×3 minimum at z8/z9, ~4×4 at z10) with zero black edges around a single tile.
         val overviewBox = listOf(minLat - pad, minLng - pad, maxLat + pad, maxLng + pad)
-        result.addAll(computeTileList(overviewBox, 8, 10))
+        addPaddedTileBox(result, overviewBox, 8, 10, tilePad = 1)
 
-        // Full core bounding box at z11..13
-        result.addAll(computeTileList(bbox, MIN_TILE_ZOOM, OVERVIEW_MAX_ZOOM))
+        // Cover the union of bbox + pins at z11 so pins outside osmBoundingBox stay contiguous.
+        addPaddedTileBox(result, listOf(minLat, minLng, maxLat, maxLng), MIN_TILE_ZOOM, MIN_TILE_ZOOM, tilePad = 0)
+
+        // Full core bounding box at z12..13
+        result.addAll(computeTileList(bbox, 12, OVERVIEW_MAX_ZOOM))
 
         // Surrounding context for any pins located outside the center osmBoundingBox
         points.forEach { pc ->
             for (z in 11..12) {
+                val maxIndex = (1 shl z) - 1
                 val px = lonToTileX(pc.lng, z)
                 val py = latToTileY(pc.lat, z)
                 for (dx in -1..1) {
                     for (dy in -1..1) {
-                        result.add(TileCoord(z, px + dx, py + dy))
+                        val tx = px + dx
+                        val ty = py + dy
+                        if (tx in 0..maxIndex && ty in 0..maxIndex) {
+                            result.add(TileCoord(z, tx, ty))
+                        }
                     }
                 }
             }
-            result.add(TileCoord(MAX_TILE_ZOOM, lonToTileX(pc.lng, MAX_TILE_ZOOM), latToTileY(pc.lat, MAX_TILE_ZOOM)))
+            val z14Max = (1 shl MAX_TILE_ZOOM) - 1
+            val hx = lonToTileX(pc.lng, MAX_TILE_ZOOM).coerceIn(0, z14Max)
+            val hy = latToTileY(pc.lat, MAX_TILE_ZOOM).coerceIn(0, z14Max)
+            result.add(TileCoord(MAX_TILE_ZOOM, hx, hy))
         }
 
         // Street-level z14 3×3 core around destination center
+        val z14Max = (1 shl MAX_TILE_ZOOM) - 1
         val cx = lonToTileX(destination.coordinates.lng, MAX_TILE_ZOOM)
         val cy = latToTileY(destination.coordinates.lat, MAX_TILE_ZOOM)
         for (dx in -1..1) {
             for (dy in -1..1) {
-                result.add(TileCoord(MAX_TILE_ZOOM, cx + dx, cy + dy))
+                val tx = cx + dx
+                val ty = cy + dy
+                if (tx in 0..z14Max && ty in 0..z14Max) {
+                    result.add(TileCoord(MAX_TILE_ZOOM, tx, ty))
+                }
             }
         }
         return result.toList()

@@ -159,26 +159,38 @@ fun DestinationDetailScreen(
         mapFocusNonce++ // lets the same place be tapped again
         scope.launch { listState.animateScrollToItem(MAP_ITEM_INDEX) }
     }
-    var emergencyFacilities by remember(destination.id) { mutableStateOf<NearestEmergencyResponse?>(null) }
+    var emergencyFacilities by remember(destination.id) {
+        mutableStateOf<NearestEmergencyResponse?>(viewModel.getCachedEmergencyForDestination(destination.id))
+    }
     var isEmergencyLoading by remember(destination.id) { mutableStateOf(false) }
     var emergencyLookupFailed by remember(destination.id) { mutableStateOf(false) }
     var emergencyRetryNonce by remember(destination.id) { mutableIntStateOf(0) }
     val tabs = listOf("Lore & Heritage", "Key Places", "Local Food", "Experiences", "Hotels", "Emergency")
 
     androidx.compose.runtime.LaunchedEffect(destination.id, selectedTabIndex, isOfflineOnly, emergencyRetryNonce) {
-        if (selectedTabIndex == 5 && !isOfflineOnly && (emergencyFacilities == null || emergencyRetryNonce > 0)) {
-            isEmergencyLoading = true
-            emergencyLookupFailed = false
-            when (val result = viewModel.getNearestEmergencyFacilities(destination.coordinates.lat, destination.coordinates.lng)) {
-                is ApiResult.Success -> {
-                    emergencyFacilities = result.data
-                    emergencyLookupFailed = false
-                }
-                is ApiResult.Failure -> {
-                    emergencyLookupFailed = true
+        if (selectedTabIndex == 5) {
+            if (emergencyFacilities == null) {
+                viewModel.getCachedEmergencyForDestination(destination.id)?.let { cached ->
+                    emergencyFacilities = cached
                 }
             }
-            isEmergencyLoading = false
+            if (!isOfflineOnly && (emergencyFacilities == null || emergencyRetryNonce > 0)) {
+                isEmergencyLoading = true
+                emergencyLookupFailed = false
+                when (val result = viewModel.getNearestEmergencyFacilities(destination.coordinates.lat, destination.coordinates.lng)) {
+                    is ApiResult.Success -> {
+                        emergencyFacilities = result.data
+                        emergencyLookupFailed = false
+                        if (isDownloaded) {
+                            viewModel.saveEmergencyForDestination(destination.id, destination.coordinates.lat, destination.coordinates.lng, result.data)
+                        }
+                    }
+                    is ApiResult.Failure -> {
+                        emergencyLookupFailed = emergencyFacilities == null
+                    }
+                }
+                isEmergencyLoading = false
+            }
         }
     }
 
