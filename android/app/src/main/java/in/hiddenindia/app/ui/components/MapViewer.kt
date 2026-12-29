@@ -455,6 +455,7 @@ fun MapViewer(
                                 view?.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoom); }", null)
                                 controller?.onPageReady(this@apply)
                                 val markersJson = getTag(tagMarkersJson) as? String
+                                val geometryKey = getTag(tagMarkerGeometryKey) as? String
                                 val target = getTag(tagFocusTarget) as? Pair<*, *>
                                 val targetMarkerId = getTag(tagSelectedMarkerId) as? String
                                 val targetNonce = getTag(tagFocusNonce) as? Int ?: 0
@@ -462,10 +463,12 @@ fun MapViewer(
                                 if (!markersJson.isNullOrEmpty()) {
                                     view?.evaluateJavascript("setMarkers($markersJson, $skipFit)", null)
                                     setTag(tagLastSentMarkersJson, markersJson)
+                                    setTag(tagLastSentGeometryKey, geometryKey)
                                 }
                                 val loc = getTag(tagUserLoc) as? Pair<*, *>
                                 if (loc != null && loc.first is Double && loc.second is Double) {
-                                    view?.evaluateJavascript("setUserLocation(${loc.first}, ${loc.second}, null)", null)
+                                    val shouldCenter = target == null && targetMarkerId == null
+                                    view?.evaluateJavascript("setUserLocation(${loc.first}, ${loc.second}, null, $shouldCenter)", null)
                                     // Remember it was sent, so the next tap doesn't re-center the map
                                     setTag(tagLastSentUserLoc, loc)
                                 }
@@ -473,6 +476,7 @@ fun MapViewer(
                                     val idArg = if (targetMarkerId != null) JSONObject.quote(targetMarkerId) else "null"
                                     view?.evaluateJavascript("focusOn(${target.first}, ${target.second}, 15, $idArg)", null)
                                     setTag(tagLastFocusKey, "${target.first},${target.second},${targetMarkerId ?: ""},$targetNonce")
+                                    setTag(tagLastSentSelectedMarkerId, targetMarkerId)
                                 }
                             }
                         }
@@ -481,6 +485,10 @@ fun MapViewer(
                             @JavascriptInterface
                             fun onMarkerClick(id: String) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    val normalized = id.ifBlank { null }
+                                    // Record JS-originated selection so Compose recomposition doesn't bounce
+                                    // clearActivePopup() back into the WebView.
+                                    setTag(tagLastSentSelectedMarkerId, normalized)
                                     onMarkerClick(id)
                                 }
                             }
@@ -522,8 +530,12 @@ fun MapViewer(
                                 })
                             }
                         }.toString()
+                        val geometryKey = markers.joinToString("|") {
+                            "${it.id}:${it.lat}:${it.lng}:${it.kind}:${it.isCenter}"
+                        }
 
                         webView.setTag(tagMarkersJson, json)
+                        webView.setTag(tagMarkerGeometryKey, geometryKey)
                         webView.setTag(tagUserLoc, userLocation)
                         webView.setTag(tagFocusTarget, focusTarget)
                         webView.setTag(tagSelectedMarkerId, selectedMarkerId)
@@ -549,30 +561,42 @@ fun MapViewer(
                             }
 
                             val lastSentMarkers = webView.getTag(tagLastSentMarkersJson) as? String
+                            val lastSentGeometryKey = webView.getTag(tagLastSentGeometryKey) as? String
+                            val lastSentSelected = webView.getTag(tagLastSentSelectedMarkerId) as? String
                             val focusKey = focusTarget?.let { (lat, lng) -> "$lat,$lng,${selectedMarkerId ?: ""},$focusNonce" }
                             val lastFocusKey = webView.getTag(tagLastFocusKey) as? String
                             val focusChanged = focusKey != null && focusKey != lastFocusKey
 
-                            if (json != lastSentMarkers) {
+                            if (geometryKey != lastSentGeometryKey) {
                                 val skipFit = focusTarget != null
                                 if (selectedMarkerId == null && focusTarget == null) {
                                     webView.evaluateJavascript("if (window.clearActivePopup) { clearActivePopup(); }", null)
+                                    webView.setTag(tagLastSentSelectedMarkerId, null)
+                                    webView.setTag(tagLastFocusKey, null)
                                 }
                                 webView.evaluateJavascript("setMarkers($json, $skipFit)", null)
                                 webView.setTag(tagLastSentMarkersJson, json)
-                                if (selectedMarkerId == null && focusTarget == null) {
-                                    webView.setTag(tagLastFocusKey, null)
-                                }
-                            } else if (selectedMarkerId == null && focusTarget == null && lastFocusKey != null) {
+                                webView.setTag(tagLastSentGeometryKey, geometryKey)
+                            } else if (json != lastSentMarkers) {
+                                // Only popup metadata/images changed — update in place without closing popups or moving the map.
+                                webView.evaluateJavascript("if (window.updateMarkerPopups) { updateMarkerPopups($json); }", null)
+                                webView.setTag(tagLastSentMarkersJson, json)
+                            } else if (selectedMarkerId == null && focusTarget == null && lastSentSelected != null) {
+                                // Kotlin explicitly cleared the selected marker (e.g. filter/region reset).
                                 webView.evaluateJavascript("if (window.clearActivePopup) { clearActivePopup(); }", null)
+                                webView.setTag(tagLastSentSelectedMarkerId, null)
                                 webView.setTag(tagLastFocusKey, null)
                             }
 
                             val lastLoc = webView.getTag(tagLastSentUserLoc) as? Pair<*, *>
                             if (userLocation != null && userLocation != lastLoc) {
                                 val (lat, lng) = userLocation
-                                webView.evaluateJavascript("setUserLocation($lat, $lng, null)", null)
+                                val shouldCenter = focusTarget == null && selectedMarkerId == null
+                                webView.evaluateJavascript("setUserLocation($lat, $lng, null, $shouldCenter)", null)
                                 webView.setTag(tagLastSentUserLoc, userLocation)
+                            } else if (userLocation == null && lastLoc != null) {
+                                webView.evaluateJavascript("if (window.clearUserLocation) { clearUserLocation(); }", null)
+                                webView.setTag(tagLastSentUserLoc, null)
                             }
 
                             if (focusChanged && focusTarget != null) {
@@ -580,6 +604,7 @@ fun MapViewer(
                                 val idArg = if (selectedMarkerId != null) JSONObject.quote(selectedMarkerId) else "null"
                                 webView.evaluateJavascript("focusOn($lat, $lng, 15, $idArg)", null)
                                 webView.setTag(tagLastFocusKey, focusKey)
+                                webView.setTag(tagLastSentSelectedMarkerId, selectedMarkerId)
                             }
                         }
                     } catch (e: Exception) {
@@ -608,3 +633,6 @@ private const val tagLastSentUserLoc = 0x7f09000b
 private const val tagShowZoomControls = 0x7f09000c
 private const val tagLastSentShowZoom = 0x7f09000d
 private const val tagLastZoomNonce = 0x7f09000e
+private const val tagMarkerGeometryKey = 0x7f09000f
+private const val tagLastSentGeometryKey = 0x7f090010
+private const val tagLastSentSelectedMarkerId = 0x7f090011

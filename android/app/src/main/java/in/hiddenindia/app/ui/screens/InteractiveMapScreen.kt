@@ -322,9 +322,14 @@ fun InteractiveMapScreen(
                 markers = markers,
                 userLocation = if (isMyLocation) userCoords else null,
                 onMarkerClick = { markerId ->
+                    val normalized = markerId.ifBlank { null }
                     // Drop any earlier "focus here" request so it can't pull the map away
-                    focusTarget = null
-                    selectedMarkerId = markerId
+                    if (focusTarget != null) {
+                        focusTarget = null
+                    }
+                    if (selectedMarkerId != normalized) {
+                        selectedMarkerId = normalized
+                    }
                 },
                 height = 600.dp,
                 shape = RoundedCornerShape(0.dp),

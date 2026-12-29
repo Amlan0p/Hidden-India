@@ -239,7 +239,7 @@
 
     function resizeMap() {
       if (window.map) {
-        window.map.invalidateSize();
+        window.map.invalidateSize({ pan: false });
       }
     }
     window.addEventListener('resize', resizeMap);
@@ -421,20 +421,13 @@
     var activeMarkerId = null;
     var isRebuildingMarkers = false;
     var lastMarkersData = null;
-    var pendingTapId = null;
-    map.on('click', function () { pendingTapId = null; });
+    var popupCloseTimer = null;
 
-    // One tap must always end with the popup showing, even if the app's reaction closes it
-    function ensurePopup(id) {
-      [120, 400].forEach(function (delay) {
-        setTimeout(function () {
-          var marker = markersById[id];
-          if (pendingTapId !== id || !marker || marker.isPopupOpen()) return;
-          activeMarkerId = id;
-          marker.openPopup();
-          if (window.Android && window.Android.onMarkerClick) window.Android.onMarkerClick(id);
-        }, delay);
-      });
+    function cancelPendingClose() {
+      if (popupCloseTimer !== null) {
+        clearTimeout(popupCloseTimer);
+        popupCloseTimer = null;
+      }
     }
 
     // Called from Kotlin: setMarkers([{id,lat,lng,name,kind,isCenter,image,description,
@@ -449,6 +442,7 @@
         var restoreId = activeMarkerId;
         var hadPopupOpen = !!(restoreId && markersById[restoreId] && markersById[restoreId].isPopupOpen());
 
+        cancelPendingClose();
         isRebuildingMarkers = true;
         markerLayer.clearLayers();
         markersById = {};
@@ -464,32 +458,42 @@
             autoPanPaddingTopLeft: [46, 16],
             autoPanPaddingBottomRight: [16, 16]
           });
-          marker.on('click', function () {
+          marker.on('popupopen', function () {
+            cancelPendingClose();
             activeMarkerId = p.id;
-            pendingTapId = p.id;
-            ensurePopup(p.id);
-            if (window.Android && window.Android.onMarkerClick) {
+            if (!isRebuildingMarkers && window.Android && window.Android.onMarkerClick) {
               window.Android.onMarkerClick(p.id);
             }
           });
           marker.on('popupclose', function () {
             if (!isRebuildingMarkers && activeMarkerId === p.id) {
-              activeMarkerId = null;
-              if (window.Android && window.Android.onMarkerClick) {
-                window.Android.onMarkerClick('');
-              }
+              cancelPendingClose();
+              var closingId = p.id;
+              // Defer so switching straight from pin A to pin B never emits a spurious ''
+              popupCloseTimer = setTimeout(function () {
+                popupCloseTimer = null;
+                if (activeMarkerId === closingId) {
+                  activeMarkerId = null;
+                  if (window.Android && window.Android.onMarkerClick) {
+                    window.Android.onMarkerClick('');
+                  }
+                }
+              }, 0);
             }
           });
           marker.addTo(markerLayer);
           markersById[p.id] = marker;
           bounds.push([p.lat, p.lng]);
         });
-        isRebuildingMarkers = false;
 
         if (!skipFit && !restoreId && bounds.length > 0) {
+          isRebuildingMarkers = false;
           map.fitBounds(bounds, { padding: [48, 120], maxZoom: 14 });
         } else if (hadPopupOpen && restoreId && markersById[restoreId]) {
           markersById[restoreId].openPopup();
+          isRebuildingMarkers = false;
+        } else {
+          isRebuildingMarkers = false;
         }
       } catch (err) {
         isRebuildingMarkers = false;
@@ -497,8 +501,31 @@
       }
     }
 
+    // Update popup HTML in place (e.g. when async image URLs finish resolving)
+    // without rebuilding markers, closing open popups, or moving the map.
+    function updateMarkerPopups(data) {
+      try {
+        var items = (typeof data === 'string') ? JSON.parse(data) : data;
+        if (!Array.isArray(items)) return;
+        lastMarkersData = items;
+        items.forEach(function (p) {
+          var marker = markersById[p.id];
+          if (!marker || typeof marker.setPopupContent !== 'function') return;
+          var html = buildPopupHtml(p);
+          var popup = marker.getPopup && marker.getPopup();
+          if (popup && popup.getContent() !== html) {
+            marker.setPopupContent(html);
+          }
+        });
+      } catch (err) {
+        console.error('updateMarkerPopups error:', err);
+      }
+    }
+    window.updateMarkerPopups = updateMarkerPopups;
+
     function clearActivePopup() {
       try {
+        cancelPendingClose();
         activeMarkerId = null;
         if (window.map) {
           window.map.closePopup();
@@ -567,7 +594,7 @@
     }
     window.zoomMap = zoomMap;
 
-    function setUserLocation(lat, lng, accuracyLabel) {
+    function setUserLocation(lat, lng, accuracyLabel, shouldCenter) {
       try {
         resizeMap();
         userLayer.clearLayers();
@@ -575,15 +602,27 @@
           radius: 8, color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.9, weight: 2
         }).bindPopup('You are here' + (accuracyLabel ? ' (' + accuracyLabel + ')' : ''));
         dot.addTo(userLayer);
-        map.setView([lat, lng], 12);
+        if (shouldCenter === true) {
+          map.setView([lat, lng], 12);
+        }
       } catch (err) {
         console.error('setUserLocation error:', err);
       }
     }
 
+    function clearUserLocation() {
+      try {
+        userLayer.clearLayers();
+      } catch (err) {
+        console.error('clearUserLocation error:', err);
+      }
+    }
+    window.clearUserLocation = clearUserLocation;
+
     function focusOn(lat, lng, zoom, markerId) {
       try {
         resizeMap();
+        cancelPendingClose();
         activeMarkerId = markerId || null;
         map.setView([lat, lng], zoom || 15);
         if (markerId && markersById[markerId]) {
