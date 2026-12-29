@@ -454,6 +454,9 @@ fun MapViewer(
                                 view?.evaluateJavascript("resizeMap()", null)
                                 val showZoom = (getTag(tagShowZoomControls) as? Boolean) ?: true
                                 view?.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoom); }", null)
+                                val centerMode = (getTag(tagPopupCenterKey) as? String) ?: "false,16,16"
+                                view?.evaluateJavascript("if (window.setPopupCenterMode) { setPopupCenterMode($centerMode); }", null)
+                                setTag(tagLastSentPopupCenterKey, centerMode)
                                 controller?.onPageReady(this@apply)
                                 val markersJson = getTag(tagMarkersJson) as? String
                                 val geometryKey = getTag(tagMarkerGeometryKey) as? String
@@ -541,6 +544,12 @@ fun MapViewer(
                             "${it.id}:${it.lat}:${it.lng}:${it.kind}:${it.isCenter}"
                         }
 
+                        val popupCenterKey = if (fillParent) {
+                            val bottomInset = if (offlineOnly) 236 else 216
+                            "true,120,$bottomInset"
+                        } else {
+                            "false,16,16"
+                        }
                         webView.setTag(tagMarkersJson, json)
                         webView.setTag(tagMarkerGeometryKey, geometryKey)
                         webView.setTag(tagUserLoc, userLocation)
@@ -549,6 +558,7 @@ fun MapViewer(
                         webView.setTag(tagFocusNonce, focusNonce)
                         webView.setTag(tagOfflineOnly, offlineOnly)
                         webView.setTag(tagShowZoomControls, showZoomControls)
+                        webView.setTag(tagPopupCenterKey, popupCenterKey)
 
                         val isPageLoaded = webView.getTag(tagIsPageLoaded) as? Boolean ?: false
                         if (isPageLoaded && !isExternalUrl) {
@@ -556,6 +566,11 @@ fun MapViewer(
                             if (lastShowZoom != showZoomControls) {
                                 webView.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoomControls); }", null)
                                 webView.setTag(tagLastSentShowZoom, showZoomControls)
+                            }
+                            val lastPopupCenterKey = webView.getTag(tagLastSentPopupCenterKey) as? String
+                            if (lastPopupCenterKey != popupCenterKey) {
+                                webView.evaluateJavascript("if (window.setPopupCenterMode) { setPopupCenterMode($popupCenterKey); }", null)
+                                webView.setTag(tagLastSentPopupCenterKey, popupCenterKey)
                             }
                             if (controller == null) {
                                 val lastZoomNonce = webView.getTag(tagLastZoomNonce) as? Int ?: 0
@@ -644,3 +659,5 @@ private const val tagLastZoomNonce = 0x7f09000e
 private const val tagMarkerGeometryKey = 0x7f09000f
 private const val tagLastSentGeometryKey = 0x7f090010
 private const val tagLastSentSelectedMarkerId = 0x7f090011
+private const val tagPopupCenterKey = 0x7f090012
+private const val tagLastSentPopupCenterKey = 0x7f090013

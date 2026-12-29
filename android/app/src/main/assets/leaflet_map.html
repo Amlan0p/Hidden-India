@@ -37,10 +37,11 @@
     .dark-tiles {
       opacity: 0.9;
     }
-    /* Zoom controls offset below phone status bar + floating Nearby/Map & filter bars */
+    /* Zoom controls sit cleanly in the top-left corner on embedded maps
+       (the full-bleed Map tab hides these and uses its own top header buttons). */
     .leaflet-top.leaflet-left {
-      margin-top: 154px;
-      margin-left: 12px;
+      margin-top: 0;
+      margin-left: 0;
     }
     .leaflet-bar {
       border-radius: 14px !important;
@@ -422,6 +423,54 @@
     var isRebuildingMarkers = false;
     var lastMarkersData = null;
     var popupCloseTimer = null;
+    var popupCenterMode = false;
+    var popupTopInset = 16;
+    var popupBottomInset = 16;
+
+    function setPopupCenterMode(enabled, topInset, bottomInset) {
+      popupCenterMode = !!enabled;
+      popupTopInset = (typeof topInset === 'number' && !isNaN(topInset)) ? topInset : 16;
+      popupBottomInset = (typeof bottomInset === 'number' && !isNaN(bottomInset)) ? bottomInset : 16;
+      Object.keys(markersById).forEach(function (id) {
+        var popup = markersById[id] && markersById[id].getPopup && markersById[id].getPopup();
+        if (popup) {
+          popup.options.autoPan = !popupCenterMode;
+        }
+      });
+    }
+    window.setPopupCenterMode = setPopupCenterMode;
+
+    function centerMarkerWithPopup(marker) {
+      if (!popupCenterMode || !marker || !window.map) return;
+      var popup = marker.getPopup && marker.getPopup();
+      if (!popup || !marker.isPopupOpen()) return;
+      var container = map.getContainer();
+      if (!container) return;
+      var containerRect = container.getBoundingClientRect();
+      if (containerRect.width <= 0 || containerRect.height <= 0) return;
+
+      var pinPoint = map.latLngToContainerPoint(marker.getLatLng());
+      var topBound = popupTopInset;
+      var bottomBound = Math.max(topBound + 120, containerRect.height - popupBottomInset);
+      var targetCenterX = containerRect.width / 2;
+      var targetCenterY = (topBound + bottomBound) / 2;
+
+      var dx = pinPoint.x - targetCenterX;
+      var dy = pinPoint.y - targetCenterY;
+
+      var popupEl = popup.getElement && popup.getElement();
+      if (popupEl) {
+        var popupRect = popupEl.getBoundingClientRect();
+        var groupTop = Math.min(popupRect.top - containerRect.top, pinPoint.y);
+        var groupBottom = Math.max(popupRect.bottom - containerRect.top, pinPoint.y);
+        var groupCenterY = (groupTop + groupBottom) / 2;
+        dy = groupCenterY - targetCenterY;
+      }
+
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        map.panBy([dx, dy], { animate: true, duration: 0.25 });
+      }
+    }
 
     function cancelPendingClose() {
       if (popupCloseTimer !== null) {
@@ -454,13 +503,22 @@
           var marker = L.marker([p.lat, p.lng], { icon: makeIcon(kind, width), zIndexOffset: zOffset });
           marker.bindPopup(buildPopupHtml(p), {
             maxWidth: 260,
-            autoPan: true,
+            autoPan: !popupCenterMode,
             autoPanPaddingTopLeft: [46, 16],
             autoPanPaddingBottomRight: [16, 16]
           });
           marker.on('popupopen', function () {
             cancelPendingClose();
             activeMarkerId = p.id;
+            if (!isRebuildingMarkers && popupCenterMode) {
+              var openedId = p.id;
+              var openedMarker = marker;
+              requestAnimationFrame(function () {
+                if (activeMarkerId === openedId && openedMarker.isPopupOpen()) {
+                  centerMarkerWithPopup(openedMarker);
+                }
+              });
+            }
             if (!isRebuildingMarkers && window.Android && window.Android.onMarkerClick) {
               window.Android.onMarkerClick(p.id);
             }
@@ -515,6 +573,13 @@
           var popup = marker.getPopup && marker.getPopup();
           if (popup && popup.getContent() !== html) {
             marker.setPopupContent(html);
+            if (popupCenterMode && activeMarkerId === p.id && marker.isPopupOpen()) {
+              requestAnimationFrame(function () {
+                if (activeMarkerId === p.id && marker.isPopupOpen()) {
+                  centerMarkerWithPopup(marker);
+                }
+              });
+            }
           }
         });
       } catch (err) {
