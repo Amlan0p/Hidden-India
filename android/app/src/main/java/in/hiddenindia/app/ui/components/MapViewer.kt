@@ -444,9 +444,10 @@ fun MapViewer(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
-                                if (url != null && !url.startsWith("https://hiddenindia.app")) {
+                                if (url == "about:blank") return
+                                if (url != null && !url.startsWith(MAP_BASE_URL)) {
                                     val html = getLeafletHtml(context, isDark)
-                                    view?.loadDataWithBaseURL("https://hiddenindia.app/", html, "text/html", "UTF-8", null)
+                                    view?.loadDataWithBaseURL(MAP_BASE_URL, html, "text/html", "UTF-8", MAP_BASE_URL)
                                     return
                                 }
                                 setTag(tagIsPageLoaded, true)
@@ -495,7 +496,7 @@ fun MapViewer(
                         }, "Android")
 
                         val html = getLeafletHtml(context, isDark)
-                        loadDataWithBaseURL("https://hiddenindia.app/", html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL(MAP_BASE_URL, html, "text/html", "UTF-8", MAP_BASE_URL)
                     }
                 },
                 update = { webView ->
@@ -503,9 +504,15 @@ fun MapViewer(
 
                     try {
                         val currentUrl = webView.url
-                        if (currentUrl != null && !currentUrl.startsWith("https://hiddenindia.app")) {
+                        // loadDataWithBaseURL historically reports "about:blank" on Android WebView
+                        // when historyUrl is null; never treat it as having navigated away from the map.
+                        val isExternalUrl = currentUrl != null &&
+                            !currentUrl.startsWith(MAP_BASE_URL) &&
+                            currentUrl != "about:blank"
+                        if (isExternalUrl) {
+                            webView.setTag(tagIsPageLoaded, false)
                             val html = getLeafletHtml(context, isDark)
-                            webView.loadDataWithBaseURL("https://hiddenindia.app/", html, "text/html", "UTF-8", null)
+                            webView.loadDataWithBaseURL(MAP_BASE_URL, html, "text/html", "UTF-8", MAP_BASE_URL)
                         }
 
                         val lastDark = webView.getTag(tagIsDark) as? Boolean
@@ -544,7 +551,7 @@ fun MapViewer(
                         webView.setTag(tagShowZoomControls, showZoomControls)
 
                         val isPageLoaded = webView.getTag(tagIsPageLoaded) as? Boolean ?: false
-                        if (isPageLoaded && (currentUrl == null || currentUrl.startsWith("https://hiddenindia.app"))) {
+                        if (isPageLoaded && !isExternalUrl) {
                             val lastShowZoom = webView.getTag(tagLastSentShowZoom) as? Boolean
                             if (lastShowZoom != showZoomControls) {
                                 webView.evaluateJavascript("if (window.setZoomControlsVisible) { setZoomControlsVisible($showZoomControls); }", null)
@@ -565,7 +572,6 @@ fun MapViewer(
                             val lastSentSelected = webView.getTag(tagLastSentSelectedMarkerId) as? String
                             val focusKey = focusTarget?.let { (lat, lng) -> "$lat,$lng,${selectedMarkerId ?: ""},$focusNonce" }
                             val lastFocusKey = webView.getTag(tagLastFocusKey) as? String
-                            val focusChanged = focusKey != null && focusKey != lastFocusKey
 
                             if (geometryKey != lastSentGeometryKey) {
                                 val skipFit = focusTarget != null
@@ -599,7 +605,7 @@ fun MapViewer(
                                 webView.setTag(tagLastSentUserLoc, null)
                             }
 
-                            if (focusChanged && focusTarget != null) {
+                            if (focusTarget != null && focusKey != lastFocusKey) {
                                 val (lat, lng) = focusTarget
                                 val idArg = if (selectedMarkerId != null) JSONObject.quote(selectedMarkerId) else "null"
                                 webView.evaluateJavascript("focusOn($lat, $lng, 15, $idArg)", null)
@@ -618,6 +624,8 @@ fun MapViewer(
         }
     }
 }
+
+private const val MAP_BASE_URL = "https://hiddenindia.app/"
 
 private const val tagIsPageLoaded = 0x7f090001
 private const val tagMarkersJson = 0x7f090002
