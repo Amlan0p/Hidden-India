@@ -2,11 +2,13 @@ package `in`.hiddenindia.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -104,9 +106,12 @@ fun Modifier.horizontalTabSwipe(
     }
 }
 
+private val TabSlideEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 /**
- * Optimised directional slide-in + old-page fade transition used across swipeable tabs.
- * Incoming content glides smoothly from the swipe side while the outgoing content fades away.
+ * Snappy overlapping sheet-slide transition used across swipeable sub-tabs.
+ * Incoming content slides prominently from the swipe side on top while the outgoing
+ * content tucks slightly underneath with subtle scale and fade.
  */
 @Composable
 fun SwipeTabAnimatedContent(
@@ -120,26 +125,30 @@ fun SwipeTabAnimatedContent(
         modifier = modifier,
         transitionSpec = {
             val forward = targetState > initialState
-            val smoothEase = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
             val enter = slideInHorizontally(
-                animationSpec = tween(durationMillis = 210, easing = smoothEase),
+                animationSpec = tween(durationMillis = 240, easing = TabSlideEase),
                 initialOffsetX = { fullWidth ->
-                    val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
+                    val offset = (fullWidth * 0.72f).toInt().coerceAtLeast(1)
                     if (forward) offset else -offset
                 }
             ) + fadeIn(
-                animationSpec = tween(durationMillis = 170, easing = smoothEase)
+                animationSpec = tween(durationMillis = 120, easing = TabSlideEase)
             )
-            val exit = androidx.compose.animation.slideOutHorizontally(
-                animationSpec = tween(durationMillis = 190, easing = smoothEase),
+            val exit = slideOutHorizontally(
+                animationSpec = tween(durationMillis = 240, easing = TabSlideEase),
                 targetOffsetX = { fullWidth ->
-                    val offset = (fullWidth * 0.16f).toInt().coerceAtLeast(1)
+                    val offset = (fullWidth * 0.24f).toInt().coerceAtLeast(1)
                     if (forward) -offset else offset
                 }
+            ) + scaleOut(
+                targetScale = 0.95f,
+                animationSpec = tween(durationMillis = 240, easing = TabSlideEase)
             ) + fadeOut(
-                animationSpec = tween(durationMillis = 130, easing = smoothEase)
+                animationSpec = tween(durationMillis = 190, easing = TabSlideEase)
             )
-            (enter togetherWith exit).using(SizeTransform(clip = false))
+            (enter togetherWith exit).apply {
+                targetContentZIndex = 1f
+            }.using(SizeTransform(clip = false))
         },
         label = label
     ) { index ->

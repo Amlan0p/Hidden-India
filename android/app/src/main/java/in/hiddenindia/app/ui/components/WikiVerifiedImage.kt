@@ -259,11 +259,13 @@ fun SmartNetworkImage(
     highRes: Boolean = false,
     placeholderAlignment: Alignment = Alignment.Center,
     placeholderTopPadding: Dp = 0.dp,
-    compactPlaceholder: Boolean = false
+    compactPlaceholder: Boolean = false,
+    targetWidthPx: Int = if (highRes) 1080 else 560,
+    targetHeightPx: Int = if (highRes) 720 else 420
 ) {
     val context = LocalContext.current
     var useFallback by remember(url, fallbackUrl) { mutableStateOf(false) }
-    var isLoading by remember(url, fallbackUrl) { mutableStateOf(!url.isNullOrBlank()) }
+    var isLoading by remember(url, fallbackUrl) { mutableStateOf(false) }
     var loadFailed by remember(url, fallbackUrl) { mutableStateOf(false) }
     var autoRetryCount by remember(url, fallbackUrl) { mutableIntStateOf(0) }
     var isPendingAutoRetry by remember(url, fallbackUrl) { mutableStateOf(false) }
@@ -312,10 +314,10 @@ fun SmartNetworkImage(
             )
         }
         if (!activeUrl.isNullOrBlank() && !loadFailed) {
-            val request = remember(activeUrl, offlineOnly, retryNonce, highRes) {
+            val request = remember(activeUrl, offlineOnly, retryNonce, targetWidthPx, targetHeightPx) {
                 ImageRequest.Builder(context)
                     .data(activeUrl)
-                    .size(if (highRes) 1080 else 560, if (highRes) 720 else 420)
+                    .size(targetWidthPx, targetHeightPx)
                     .precision(Precision.INEXACT)
                     .allowHardware(true)
                     .crossfade(280)

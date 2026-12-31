@@ -88,13 +88,17 @@ import kotlin.math.sqrt
  * specular borders + subtle ambient depth gradients so scrolling stays 60fps).
  */
 
-fun accentGradientBrush(): Brush = Brush.horizontalGradient(
+private val CachedAccentGradientBrush: Brush = Brush.horizontalGradient(
     colors = listOf(GlassBlue, GlassPeriwinkle, GlassViolet)
 )
 
-fun accentDiagonalBrush(): Brush = Brush.linearGradient(
+private val CachedAccentDiagonalBrush: Brush = Brush.linearGradient(
     colors = listOf(GlassBlue, GlassViolet)
 )
+
+fun accentGradientBrush(): Brush = CachedAccentGradientBrush
+
+fun accentDiagonalBrush(): Brush = CachedAccentDiagonalBrush
 
 fun glassBackdropBrush(isDark: Boolean): Brush = if (isDark) {
     Brush.verticalGradient(
@@ -196,51 +200,97 @@ fun GlassAmbientBackground(
     isDark: Boolean = LocalHiddenIndiaIsDark.current,
     content: @Composable () -> Unit
 ) {
+    val backdropBrush = remember(isDark) { glassBackdropBrush(isDark) }
+    val topOrbBrush = remember(isDark) {
+        Brush.radialGradient(
+            colors = if (isDark) listOf(
+                Color(0xFF3949AB).copy(alpha = 0.16f),
+                Color.Transparent
+            ) else listOf(
+                Color(0xFF6B8AFF).copy(alpha = 0.14f),
+                Color.Transparent
+            ),
+            center = Offset(880f, 160f),
+            radius = 560f
+        )
+    }
+    val leftOrbBrush = remember(isDark) {
+        Brush.radialGradient(
+            colors = if (isDark) listOf(
+                Color(0xFF5B3FC4).copy(alpha = 0.11f),
+                Color.Transparent
+            ) else listOf(
+                Color(0xFF8B6BFF).copy(alpha = 0.10f),
+                Color.Transparent
+            ),
+            center = Offset(140f, 520f),
+            radius = 500f
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(glassBackdropBrush(isDark))
+            .drawBehind {
+                drawRect(brush = backdropBrush)
+                drawRect(brush = topOrbBrush)
+                drawRect(brush = leftOrbBrush)
+            }
     ) {
-        // Subtle top-right indigo glow orb (kept compact so most of the canvas stays #000000)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = if (isDark) listOf(
-                            Color(0xFF3949AB).copy(alpha = 0.16f),
-                            Color.Transparent
-                        ) else listOf(
-                            Color(0xFF6B8AFF).copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        center = androidx.compose.ui.geometry.Offset(880f, 160f),
-                        radius = 560f
-                    )
-                )
-        )
-        // Faint upper-left violet glow orb behind hero cards
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = if (isDark) listOf(
-                            Color(0xFF5B3FC4).copy(alpha = 0.11f),
-                            Color.Transparent
-                        ) else listOf(
-                            Color(0xFF8B6BFF).copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        center = androidx.compose.ui.geometry.Offset(140f, 520f),
-                        radius = 500f
-                    )
-                )
-        )
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground
         ) {
             content()
+        }
+    }
+}
+
+/**
+ * Conditionally paints the matching opaque ambient backdrop inside the draw phase only
+ * (zero recomposition, zero overdraw while idle). Used so sliding tabs cleanly cover the
+ * previous tab during transitions without transparent bleed-through.
+ */
+@Composable
+fun Modifier.glassTransitionBackdrop(
+    isDark: Boolean,
+    isActive: () -> Boolean
+): Modifier {
+    val backdropBrush = remember(isDark) { glassBackdropBrush(isDark) }
+    val topOrbBrush = remember(isDark) {
+        Brush.radialGradient(
+            colors = if (isDark) listOf(
+                Color(0xFF3949AB).copy(alpha = 0.16f),
+                Color.Transparent
+            ) else listOf(
+                Color(0xFF6B8AFF).copy(alpha = 0.14f),
+                Color.Transparent
+            ),
+            center = Offset(880f, 160f),
+            radius = 560f
+        )
+    }
+    val leftOrbBrush = remember(isDark) {
+        Brush.radialGradient(
+            colors = if (isDark) listOf(
+                Color(0xFF5B3FC4).copy(alpha = 0.11f),
+                Color.Transparent
+            ) else listOf(
+                Color(0xFF8B6BFF).copy(alpha = 0.10f),
+                Color.Transparent
+            ),
+            center = Offset(140f, 520f),
+            radius = 500f
+        )
+    }
+    val edgeColor = remember(isDark) {
+        if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF4D6BFF).copy(alpha = 0.16f)
+    }
+    return this.drawBehind {
+        if (isActive()) {
+            drawRect(brush = backdropBrush)
+            drawRect(brush = topOrbBrush)
+            drawRect(brush = leftOrbBrush)
+            drawLine(color = edgeColor, start = Offset(0f, 0f), end = Offset(0f, size.height), strokeWidth = 2f)
+            drawLine(color = edgeColor, start = Offset(size.width, 0f), end = Offset(size.width, size.height), strokeWidth = 2f)
         }
     }
 }

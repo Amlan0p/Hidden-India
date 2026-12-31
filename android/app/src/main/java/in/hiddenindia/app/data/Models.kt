@@ -1,12 +1,15 @@
 package `in`.hiddenindia.app.data
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.annotations.SerializedName
 
+@Immutable
 data class Coordinates(
     @SerializedName("lat") val lat: Double = 0.0,
     @SerializedName("lng") val lng: Double = 0.0
 )
 
+@Immutable
 data class Place(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",
@@ -25,6 +28,7 @@ data class Place(
     val listImage: String get() = if (!thumbnailUrl.isNullOrBlank()) thumbnailUrl else image
 }
 
+@Immutable
 data class LocalFood(
     @SerializedName("id") val id: String? = null,
     @SerializedName("name") val name: String = "",
@@ -39,6 +43,7 @@ data class LocalFood(
     val listImage: String? get() = if (!thumbnailUrl.isNullOrBlank()) thumbnailUrl else image
 }
 
+@Immutable
 data class LocalExperience(
     @SerializedName("id") val id: String = "",
     @SerializedName("title") val title: String = "",
@@ -55,6 +60,7 @@ data class LocalExperience(
     val listImage: String? get() = if (!thumbnailUrl.isNullOrBlank()) thumbnailUrl else image
 }
 
+@Immutable
 data class LocalPhrase(
     @SerializedName("id") val id: String = "",
     @SerializedName("english") val english: String = "",
@@ -64,6 +70,7 @@ data class LocalPhrase(
     @SerializedName("language") val language: String = ""
 )
 
+@Immutable
 data class Hotel(
     @SerializedName("name") val name: String = "",
     @SerializedName("address") val address: String = "",
@@ -71,6 +78,7 @@ data class Hotel(
     @SerializedName("email") val email: String = ""
 )
 
+@Immutable
 data class EmergencyPoint(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",
@@ -79,6 +87,7 @@ data class EmergencyPoint(
     @SerializedName("address") val address: String = ""
 )
 
+@Immutable
 data class EmergencyInfo(
     @SerializedName("hospitalName") val hospitalName: String = "",
     @SerializedName("hospitalAddress") val hospitalAddress: String = "",
@@ -92,6 +101,7 @@ data class EmergencyInfo(
     @SerializedName("emergencyPoints") val emergencyPoints: List<EmergencyPoint> = emptyList()
 )
 
+@Immutable
 data class Destination(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",

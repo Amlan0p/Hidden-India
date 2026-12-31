@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -76,6 +77,11 @@ private fun categoryAccentColor(category: String): Color = when (category.trim()
     else -> GlassBlue
 }
 
+private val CardShape = RoundedCornerShape(26.dp)
+private val CardPillShape = RoundedCornerShape(50)
+private val CardOverlayPillBg = Color(0x9E080B18)
+private val CardMetaPillBg = Color.White.copy(alpha = 0.10f)
+private val CardMetaPillBorder = Color.White.copy(alpha = 0.18f)
 private val CardScrimBrush = Brush.verticalGradient(
     0.0f to Color(0x4D04060D),
     0.32f to Color.Transparent,
@@ -106,10 +112,9 @@ fun DestinationCard(
 ) {
     val isDark = LocalHiddenIndiaIsDark.current
     val accent = remember(destination.category) { categoryAccentColor(destination.category) }
-    val cardShape = remember { RoundedCornerShape(26.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScale = animateFloatAsState(
         targetValue = if (pressed) 0.975f else 1f,
         animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
         label = "dest_card_press"
@@ -161,18 +166,19 @@ fun DestinationCard(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScale.value
+                scaleX = scale
+                scaleY = scale
             }
             .shadow(
-                elevation = if (isDark) 18.dp else 10.dp,
-                shape = cardShape,
+                elevation = if (isDark) 10.dp else 6.dp,
+                shape = CardShape,
                 ambientColor = accent.copy(alpha = if (isDark) 0.50f else 0.22f),
                 spotColor = accent.copy(alpha = if (isDark) 0.60f else 0.26f)
             )
-            .clip(cardShape)
+            .clip(CardShape)
             .background(if (isDark) Color(0xFF060811) else Color(0xFF0E1326))
-            .border(width = 1.dp, brush = borderBrush, shape = cardShape)
+            .border(width = 1.dp, brush = borderBrush, shape = CardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -197,14 +203,16 @@ fun DestinationCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Subtle ambient category light leak blooming from top-left over the photo
-            Box(modifier = Modifier.fillMaxSize().background(topGlowBrush))
-
-            // Smooth cinematic dark scrim melting the photo into the smoked glass content zone
-            Box(modifier = Modifier.fillMaxSize().background(CardScrimBrush))
-
-            // Soft bottom-right secondary violet ambient glow inside the card
-            Box(modifier = Modifier.fillMaxSize().background(bottomGlowBrush))
+            // Single draw node combining top glow, cinematic dark scrim, and bottom-right ambient glow
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(brush = topGlowBrush)
+                        drawRect(brush = CardScrimBrush)
+                        drawRect(brush = bottomGlowBrush)
+                    }
+            )
 
             // ---- Top Floating Glass Controls ----
             Row(
@@ -218,9 +226,9 @@ fun DestinationCard(
                 // Category glowing dot glass pill
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0x9E080B18))
-                        .border(0.8.dp, accent.copy(alpha = 0.48f), RoundedCornerShape(50))
+                        .clip(CardPillShape)
+                        .background(CardOverlayPillBg)
+                        .border(0.8.dp, accent.copy(alpha = 0.48f), CardPillShape)
                         .padding(horizontal = 11.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -248,7 +256,7 @@ fun DestinationCard(
                             .clip(CircleShape)
                             .background(
                                 if (isDownloaded) GlassTeal.copy(alpha = 0.28f)
-                                else Color(0x9E080B18)
+                                else CardOverlayPillBg
                             )
                             .border(
                                 0.8.dp,
@@ -270,7 +278,7 @@ fun DestinationCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(0x9E080B18))
+                            .background(CardOverlayPillBg)
                             .border(0.8.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                             .clickable(enabled = !isFavoritePending, onClick = onToggleFavorite),
                         contentAlignment = Alignment.Center
@@ -358,9 +366,9 @@ fun DestinationCard(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                .clip(CardPillShape)
+                                .background(CardMetaPillBg)
+                                .border(0.6.dp, CardMetaPillBorder, CardPillShape)
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -382,9 +390,9 @@ fun DestinationCard(
                             color = Color.White.copy(alpha = 0.88f),
                             maxLines = 1,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                                .clip(CardPillShape)
+                                .background(CardMetaPillBg)
+                                .border(0.6.dp, CardMetaPillBorder, CardPillShape)
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -392,13 +400,13 @@ fun DestinationCard(
                     Row(
                         modifier = Modifier
                             .shadow(
-                                elevation = 12.dp,
-                                shape = RoundedCornerShape(50),
+                                elevation = 6.dp,
+                                shape = CardPillShape,
                                 spotColor = GlassViolet.copy(alpha = 0.65f)
                             )
-                            .clip(RoundedCornerShape(50))
+                            .clip(CardPillShape)
                             .background(accentGradientBrush())
-                            .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.30f), CardPillShape)
                             .clickable(onClick = onCardClick)
                             .padding(horizontal = 15.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

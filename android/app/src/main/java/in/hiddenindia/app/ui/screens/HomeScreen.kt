@@ -22,6 +22,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +93,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +103,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -143,6 +149,36 @@ import `in`.hiddenindia.app.ui.theme.glassPanel
 import `in`.hiddenindia.app.ui.theme.glassShape
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
 import `in`.hiddenindia.app.ui.viewmodel.MainViewModel
+
+private val HomePillShape = RoundedCornerShape(50)
+private val FeaturedCardShape = RoundedCornerShape(24.dp)
+private val PopularCardShape = RoundedCornerShape(18.dp)
+private val FeaturedScrimBrush = Brush.verticalGradient(
+    0f to Color(0x33090D1F),
+    0.45f to Color.Transparent,
+    1f to Color(0xE6090D1F)
+)
+private val PopularScrimBrush = Brush.verticalGradient(
+    0.35f to Color.Transparent,
+    1f to Color(0xE0090D1F)
+)
+private val GreetingShimmerBrush = Brush.linearGradient(
+    colors = listOf(
+        GlassBlue,
+        Color(0xFF60A5FA),
+        Color(0xFFA5B4FC),
+        Color(0xFF8156FF),
+        GlassBlue
+    ),
+    start = Offset(0f, 0f),
+    end = Offset(210f, 0f),
+    tileMode = TileMode.Mirror
+)
+
+private val RobotVisorColor = Color(0xFF0E1326)
+private val RobotEyeGlow = Color(0xFF7CE8FF)
+private val RobotAntennaGlow = Color(0xFFB8F3FF)
+private val RobotMutedWhite = Color(0xFFDDE7FF)
 
 /**
  * Midnight Glass Home Screen modeled directly after the reference mockup:
@@ -231,31 +267,39 @@ fun HomeScreen(
     val categories = remember(allDestinations) {
         listOf("All") + allDestinations.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     }
-    val activeFilters = buildList<Pair<String, () -> Unit>> {
-        if (selectedCategory != "All") add(selectedCategory to { selectedCategory = "All" })
-        if (selectedState != "All") add(selectedState to { selectedState = "All" })
-        if (offlineOnly) add("Saved offline" to { offlineOnly = false })
+    val activeFilters = remember(selectedCategory, selectedState, offlineOnly) {
+        buildList<Pair<String, () -> Unit>> {
+            if (selectedCategory != "All") add(selectedCategory to { selectedCategory = "All" })
+            if (selectedState != "All") add(selectedState to { selectedState = "All" })
+            if (offlineOnly) add("Saved offline" to { offlineOnly = false })
+        }
     }
     val isFiltering = searchQuery.isNotBlank() || activeFilters.isNotEmpty()
-    val resetAll = {
-        searchQuery = ""
-        selectedCategory = "All"
-        selectedState = "All"
-        offlineOnly = false
+    val resetAll = remember {
+        {
+            searchQuery = ""
+            selectedCategory = "All"
+            selectedState = "All"
+            offlineOnly = false
+        }
     }
-    val displayedDestinations = filteredDestinations.take(visibleLimit)
+    val displayedDestinations = remember(filteredDestinations, visibleLimit) {
+        filteredDestinations.take(visibleLimit)
+    }
     val hasMore = filteredDestinations.size > visibleLimit
 
-    // Proactively prefetch top destination thumbnails so images appear instantly on scroll
-    LaunchedEffect(displayedDestinations, featuredList, popularList) {
-        val loader = context.imageLoader
-        val urls = (featuredList.map { it.listImage.ifBlank { it.coverImage } } +
-            popularList.map { it.listImage.ifBlank { it.coverImage } } +
-            displayedDestinations.take(18).map { it.listImage.ifBlank { it.coverImage } })
+    // Proactively prefetch top visible destination thumbnails without competing with first-frame scroll
+    val prefetchUrls = remember(featuredList, popularList, displayedDestinations) {
+        (featuredList.take(3).map { it.listImage.ifBlank { it.coverImage } } +
+            popularList.take(4).map { it.listImage.ifBlank { it.coverImage } } +
+            displayedDestinations.take(7).map { it.listImage.ifBlank { it.coverImage } })
             .filter { it.startsWith("http") }
             .distinct()
-            .take(24)
-        urls.forEach { url ->
+            .take(14)
+    }
+    LaunchedEffect(prefetchUrls) {
+        val loader = context.imageLoader
+        prefetchUrls.forEach { url ->
             loader.enqueue(
                 ImageRequest.Builder(context)
                     .data(url)
@@ -275,7 +319,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 168.dp)
     ) {
         // 1. Greeting Header (isolated composable so shimmer never recomposes the LazyColumn!)
-        item {
+        item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,13 +369,13 @@ fun HomeScreen(
         }
 
         // 2. Frosted Search Pill
-        item {
+        item(key = "search_bar", contentType = "search_bar") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
                     .height(50.dp)
-                    .glassShape(shape = RoundedCornerShape(50), elevated = false, isDark = isDark)
+                    .glassShape(shape = HomePillShape, elevated = false, isDark = isDark)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -404,30 +448,33 @@ fun HomeScreen(
 
         // 3. Featured Hero Carousel
         if (!isFiltering && featuredList.isNotEmpty()) {
-            item {
+            item(key = "featured_carousel", contentType = "featured_carousel") {
                 val pagerState = rememberPagerState(pageCount = { featuredList.size })
                 Column(modifier = Modifier.padding(top = 18.dp)) {
                     HorizontalPager(
                         state = pagerState,
                         contentPadding = PaddingValues(horizontal = 18.dp),
                         pageSpacing = 12.dp,
+                        key = { featuredList[it].id },
                         modifier = Modifier.fillMaxWidth()
                     ) { page ->
                         val dest = featuredList[page]
-                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).let { kotlin.math.abs(it) }.coerceIn(0f, 1f)
-                        val cardScale = 1f - (0.06f * pageOffset)
-                        val cardAlpha = 1f - (0.24f * pageOffset)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(216.dp)
                                 .graphicsLayer {
+                                    // Read pager offset only in the layer phase so swiping never recomposes pages
+                                    val pageOffset = kotlin.math.abs(
+                                        (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                    ).coerceIn(0f, 1f)
+                                    val cardScale = 1f - (0.06f * pageOffset)
                                     scaleX = cardScale
                                     scaleY = cardScale
-                                    alpha = cardAlpha
+                                    alpha = 1f - (0.24f * pageOffset)
                                 }
-                                .clip(RoundedCornerShape(24.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
+                                .clip(FeaturedCardShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.20f), FeaturedCardShape)
                                 .clickable { onDestinationClick(dest.id) }
                         ) {
                             SmartNetworkImage(
@@ -440,16 +487,10 @@ fun HomeScreen(
                                 placeholderTopPadding = 44.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Box(
+                            Spacer(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to Color(0x33090D1F),
-                                            0.45f to Color.Transparent,
-                                            1f to Color(0xE6090D1F)
-                                        )
-                                    )
+                                    .background(FeaturedScrimBrush)
                             )
 
                             // Gold Star "Featured" glass badge
@@ -457,9 +498,9 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(14.dp)
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(HomePillShape)
                                     .background(Color(0xB30E142C))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), HomePillShape)
                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -542,7 +583,7 @@ fun HomeScreen(
                                     .padding(horizontal = 3.dp)
                                     .height(6.dp)
                                     .width(dotWidth)
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(HomePillShape)
                                     .background(dotColor)
                             )
                         }
@@ -553,7 +594,7 @@ fun HomeScreen(
 
         // 4. Explore by Category — slidable glass strip with ALL categories
         if (searchQuery.isBlank()) {
-            item(key = "category_tiles") {
+            item(key = "category_tiles", contentType = "category_tiles") {
                 val categoryItems = remember {
                     listOf(
                         Triple("Heritage", Icons.Filled.AccountBalance, Gold),
@@ -617,7 +658,7 @@ fun HomeScreen(
 
         // 5. Popular Destinations Horizontal Strip
         if (!isFiltering && popularList.isNotEmpty()) {
-            item {
+            item(key = "popular_strip", contentType = "popular_strip") {
                 Column(modifier = Modifier.padding(top = 22.dp)) {
                     Row(
                         modifier = Modifier
@@ -641,13 +682,13 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(popularList, key = { "pop_${it.id}" }) { dest ->
+                        items(popularList, key = { "pop_${it.id}" }, contentType = { "popular_card" }) { dest ->
                             Box(
                                 modifier = Modifier
                                     .width(156.dp)
                                     .height(122.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                                    .clip(PopularCardShape)
+                                    .border(0.9.dp, Color.White.copy(alpha = 0.16f), PopularCardShape)
                                     .clickable { onDestinationClick(dest.id) }
                             ) {
                                 SmartNetworkImage(
@@ -658,17 +699,14 @@ fun HomeScreen(
                                     placeholderAlignment = Alignment.TopCenter,
                                     placeholderTopPadding = 16.dp,
                                     compactPlaceholder = true,
+                                    targetWidthPx = 360,
+                                    targetHeightPx = 280,
                                     modifier = Modifier.fillMaxSize()
                                 )
-                                Box(
+                                Spacer(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                0.35f to Color.Transparent,
-                                                1f to Color(0xE0090D1F)
-                                            )
-                                        )
+                                        .background(PopularScrimBrush)
                                 )
                                 Column(
                                     modifier = Modifier
@@ -700,7 +738,7 @@ fun HomeScreen(
         }
 
         // 6. State Filter + Section Heading
-        item {
+        item(key = "section_heading", contentType = "section_heading") {
             Spacer(Modifier.height(22.dp))
             Row(
                 modifier = Modifier
@@ -728,7 +766,7 @@ fun HomeScreen(
                 val isFilteredState = selectedState != "All"
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(HomePillShape)
                         .background(
                             if (isFilteredState) GlassBlue.copy(alpha = if (isDark) 0.22f else 0.14f)
                             else if (isDark) Color(0xD90E1220) else Color(0xD9FFFFFF)
@@ -736,7 +774,7 @@ fun HomeScreen(
                         .border(
                             width = if (isFilteredState) 1.dp else 0.9.dp,
                             brush = if (isFilteredState) accentDiagonalBrush() else glassBorderBrush(isDark, 0.95f),
-                            shape = RoundedCornerShape(50)
+                            shape = HomePillShape
                         )
                         .clickable { stateMenuExpanded = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -770,14 +808,14 @@ fun HomeScreen(
         }
 
         if (isLoading && displayedDestinations.isEmpty()) {
-            item {
+            item(key = "loading_state", contentType = "loading_state") {
                 Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
         } else {
             if (displayedDestinations.isEmpty()) {
-                item {
+                item(key = "empty_state", contentType = "empty_state") {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -789,7 +827,11 @@ fun HomeScreen(
                     }
                 }
             }
-            items(displayedDestinations, key = { it.id }) { destination ->
+            items(
+                items = displayedDestinations,
+                key = { it.id },
+                contentType = { "destination_card" }
+            ) { destination ->
                 Box(
                     modifier = Modifier
                         .animateItem()
@@ -817,7 +859,7 @@ fun HomeScreen(
             }
 
             if (hasMore) {
-                item {
+                item(key = "load_more_button", contentType = "load_more_button") {
                     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp)) {
                         LoadMoreDestinationsButton(
                             remainingCount = filteredDestinations.size - visibleLimit,
@@ -892,7 +934,7 @@ private fun AnimatedAiChatFab(
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "ai_chat_fab")
 
-    val bobOffset by infiniteTransition.animateFloat(
+    val bobOffsetState = infiniteTransition.animateFloat(
         initialValue = -0.9f,
         targetValue = 0.9f,
         animationSpec = infiniteRepeatable(
@@ -901,16 +943,16 @@ private fun AnimatedAiChatFab(
         ),
         label = "robot_bob"
     )
-    val glowPulse by infiniteTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.65f,
+    val glowPulseState = infiniteTransition.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.62f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "ai_glow_alpha"
     )
-    val antennaPulse by infiniteTransition.animateFloat(
+    val antennaPulseState = infiniteTransition.animateFloat(
         initialValue = 0.85f,
         targetValue = 1.22f,
         animationSpec = infiniteRepeatable(
@@ -919,7 +961,7 @@ private fun AnimatedAiChatFab(
         ),
         label = "robot_antenna_pulse"
     )
-    val waveAngle by infiniteTransition.animateFloat(
+    val waveAngleState = infiniteTransition.animateFloat(
         initialValue = 24f,
         targetValue = 24f,
         animationSpec = infiniteRepeatable(
@@ -938,7 +980,7 @@ private fun AnimatedAiChatFab(
         ),
         label = "robot_wave_angle"
     )
-    val eyeScaleY by infiniteTransition.animateFloat(
+    val eyeScaleYState = infiniteTransition.animateFloat(
         initialValue = 1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -955,21 +997,28 @@ private fun AnimatedAiChatFab(
         label = "robot_eye_blink"
     )
 
-    val pillShape = RoundedCornerShape(50)
+    val bgBrush = remember { accentDiagonalBrush() }
+    val staticBorderColor = remember { Color.White.copy(alpha = 0.28f) }
+
     Row(
         modifier = modifier
+            // Static shadow avoids rebuilding the RenderNode shadow raster every frame at 120Hz
             .shadow(
-                elevation = 16.dp,
-                shape = pillShape,
-                ambientColor = GlassBlue.copy(alpha = glowPulse),
-                spotColor = GlassViolet.copy(alpha = glowPulse)
+                elevation = 12.dp,
+                shape = HomePillShape,
+                ambientColor = GlassBlue.copy(alpha = 0.45f),
+                spotColor = GlassViolet.copy(alpha = 0.55f)
             )
-            .clip(pillShape)
-            .background(accentDiagonalBrush())
+            .clip(HomePillShape)
+            .background(bgBrush)
+            .drawBehind {
+                // Pulsing luminous sheen purely in draw phase (zero recomposition)
+                drawRect(color = Color.White.copy(alpha = glowPulseState.value * 0.14f))
+            }
             .border(
                 width = 1.dp,
-                color = Color.White.copy(alpha = 0.34f),
-                shape = pillShape
+                color = staticBorderColor,
+                shape = HomePillShape
             )
             .clickable(onClick = onClick)
             .padding(start = 11.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
@@ -978,14 +1027,14 @@ private fun AnimatedAiChatFab(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         WavingRobotIcon(
-            bobOffset = bobOffset,
-            waveAngle = waveAngle,
-            eyeScaleY = eyeScaleY,
-            antennaPulse = antennaPulse,
+            bobOffsetState = bobOffsetState,
+            waveAngleState = waveAngleState,
+            eyeScaleYState = eyeScaleYState,
+            antennaPulseState = antennaPulseState,
             modifier = Modifier.size(30.dp)
         )
         Text(
-            text = "AI Chat",
+            text = "Ask AI",
             fontFamily = Inter,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.5.sp,
@@ -997,24 +1046,29 @@ private fun AnimatedAiChatFab(
 
 @Composable
 private fun WavingRobotIcon(
-    bobOffset: Float,
-    waveAngle: Float,
-    eyeScaleY: Float,
-    antennaPulse: Float,
+    bobOffsetState: State<Float>,
+    waveAngleState: State<Float>,
+    eyeScaleYState: State<Float>,
+    antennaPulseState: State<Float>,
     modifier: Modifier = Modifier
 ) {
+    // Reuse Path across frames to avoid per-frame allocations inside Canvas
+    val smilePath = remember { Path() }
+    val chestOuterColor = remember { GlassBlue.copy(alpha = 0.85f) }
+    val palmDotColor = remember { RobotEyeGlow.copy(alpha = 0.85f) }
+    val smileColor = remember { RobotEyeGlow.copy(alpha = 0.9f) }
+
     Canvas(modifier = modifier) {
         val u = size.minDimension / 34f
-        val yBob = (bobOffset + 1.6f) * u
-        val cx = 14.0f * u
-
-        val visorColor = Color(0xFF0E1326)
-        val eyeGlow = Color(0xFF7CE8FF)
-        val antennaGlow = Color(0xFFB8F3FF)
+        val yBob = (bobOffsetState.value + 1.6f) * u
+        val waveAngle = waveAngleState.value
+        val eyeScaleY = eyeScaleYState.value
+        val antennaPulse = antennaPulseState.value
+        val cx = 17.0f * u
 
         // Subtle shadow glow around antenna tip
         drawCircle(
-            color = antennaGlow.copy(alpha = 0.35f),
+            color = RobotAntennaGlow.copy(alpha = 0.35f),
             radius = 2.6f * u * antennaPulse,
             center = Offset(cx, 3.8f * u + yBob)
         )
@@ -1035,13 +1089,13 @@ private fun WavingRobotIcon(
 
         // Left & right ear nubs
         drawRoundRect(
-            color = Color(0xFFDDE7FF),
+            color = RobotMutedWhite,
             topLeft = Offset(cx - 9.4f * u, 12.2f * u + yBob),
             size = Size(2.2f * u, 4.4f * u),
             cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
         )
         drawRoundRect(
-            color = Color(0xFFDDE7FF),
+            color = RobotMutedWhite,
             topLeft = Offset(cx + 7.2f * u, 12.2f * u + yBob),
             size = Size(2.2f * u, 4.4f * u),
             cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
@@ -1057,7 +1111,7 @@ private fun WavingRobotIcon(
 
         // Dark visor screen
         drawRoundRect(
-            color = visorColor,
+            color = RobotVisorColor,
             topLeft = Offset(cx - 5.9f * u, 10.4f * u + yBob),
             size = Size(11.8f * u, 7.0f * u),
             cornerRadius = CornerRadius(3.0f * u, 3.0f * u)
@@ -1067,45 +1121,57 @@ private fun WavingRobotIcon(
         val eyeH = (2.7f * eyeScaleY).coerceAtLeast(0.45f) * u
         val eyeY = 13.3f * u + yBob - eyeH / 2f
         drawRoundRect(
-            color = eyeGlow,
+            color = RobotEyeGlow,
             topLeft = Offset(cx - 4.0f * u, eyeY),
             size = Size(2.4f * u, eyeH),
             cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
         )
         drawRoundRect(
-            color = eyeGlow,
+            color = RobotEyeGlow,
             topLeft = Offset(cx + 1.6f * u, eyeY),
             size = Size(2.4f * u, eyeH),
             cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
         )
 
         // Cute happy smile
-        val smilePath = Path().apply {
-            moveTo(cx - 2.0f * u, 15.55f * u + yBob)
-            quadraticTo(cx, 16.9f * u + yBob, cx + 2.0f * u, 15.55f * u + yBob)
-        }
+        smilePath.reset()
+        smilePath.moveTo(cx - 2.0f * u, 15.55f * u + yBob)
+        smilePath.quadraticTo(cx, 16.9f * u + yBob, cx + 2.0f * u, 15.55f * u + yBob)
         drawPath(
             path = smilePath,
-            color = eyeGlow.copy(alpha = 0.9f),
+            color = smileColor,
             style = Stroke(width = 1.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
 
         // Compact neck connector
         drawRoundRect(
-            color = Color(0xFFDDE7FF),
+            color = RobotMutedWhite,
             topLeft = Offset(cx - 2.0f * u, 19.3f * u + yBob),
             size = Size(4.0f * u, 1.8f * u),
             cornerRadius = CornerRadius(0.8f * u, 0.8f * u)
         )
 
-        // Left resting arm
-        drawLine(
-            color = Color.White,
-            start = Offset(cx - 5.4f * u, 22.8f * u + yBob),
-            end = Offset(cx - 8.0f * u, 25.8f * u + yBob),
-            strokeWidth = 2.6f * u,
-            cap = StrokeCap.Round
-        )
+        // Left resting arm (mirrors the right arm's length, thickness, and palm)
+        val leftShoulder = Offset(cx - 5.6f * u, 22.8f * u + yBob)
+        rotate(degrees = -24f, pivot = leftShoulder) {
+            drawLine(
+                color = Color.White,
+                start = leftShoulder,
+                end = Offset(leftShoulder.x - 5.6f * u, leftShoulder.y),
+                strokeWidth = 2.7f * u,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 1.85f * u,
+                center = Offset(leftShoulder.x - 6.4f * u, leftShoulder.y)
+            )
+            drawCircle(
+                color = palmDotColor,
+                radius = 0.65f * u,
+                center = Offset(leftShoulder.x - 6.4f * u, leftShoulder.y)
+            )
+        }
 
         // Right waving arm pivoting cleanly from the shoulder joint
         val shoulder = Offset(cx + 5.6f * u, 22.8f * u + yBob)
@@ -1118,14 +1184,14 @@ private fun WavingRobotIcon(
                 strokeWidth = 2.7f * u,
                 cap = StrokeCap.Round
             )
-            // Little palm + waving thumb
+            // Little palm + glowing dot
             drawCircle(
                 color = Color.White,
                 radius = 1.85f * u,
                 center = Offset(shoulder.x + 6.4f * u, shoulder.y)
             )
             drawCircle(
-                color = eyeGlow.copy(alpha = 0.85f),
+                color = palmDotColor,
                 radius = 0.65f * u,
                 center = Offset(shoulder.x + 6.4f * u, shoulder.y)
             )
@@ -1141,12 +1207,12 @@ private fun WavingRobotIcon(
 
         // Glowing chest core dot
         drawCircle(
-            color = GlassBlue.copy(alpha = 0.85f),
+            color = chestOuterColor,
             radius = 1.9f * u,
             center = Offset(cx, 24.6f * u + yBob)
         )
         drawCircle(
-            color = eyeGlow,
+            color = RobotEyeGlow,
             radius = 1.05f * u,
             center = Offset(cx, 24.6f * u + yBob)
         )
@@ -1154,8 +1220,8 @@ private fun WavingRobotIcon(
 }
 
 /**
- * Isolated greeting header so the flowing bluish gradient shimmer redraws only this text
- * and never triggers recompositions on the Discover LazyColumn feed.
+ * Isolated greeting header so the flowing bluish gradient shimmer animates purely in the draw
+ * phase via Offscreen BlendMode.SrcIn — zero recompositions and zero per-frame text re-layout.
  */
 @Composable
 private fun AnimatedGradientGreeting(
@@ -1163,7 +1229,7 @@ private fun AnimatedGradientGreeting(
     modifier: Modifier = Modifier
 ) {
     val nameShimmer = rememberInfiniteTransition(label = "greeting_name_gradient")
-    val shimmerOffset by nameShimmer.animateFloat(
+    val shimmerOffset = nameShimmer.animateFloat(
         initialValue = 0f,
         targetValue = 420f,
         animationSpec = infiniteRepeatable(
@@ -1172,39 +1238,42 @@ private fun AnimatedGradientGreeting(
         ),
         label = "greeting_shimmer_x"
     )
-    val nameGradientBrush = Brush.linearGradient(
-        colors = listOf(
-            GlassBlue,
-            Color(0xFF60A5FA),
-            Color(0xFFA5B4FC),
-            Color(0xFF8156FF),
-            GlassBlue
-        ),
-        start = Offset(shimmerOffset - 220f, 0f),
-        end = Offset(shimmerOffset + 220f, 0f),
-        tileMode = TileMode.Mirror
-    )
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val greetingText = remember(firstName, nameGradientBrush, onSurface) {
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = onSurface, fontWeight = FontWeight.Bold)) {
-                append("Hello ")
-            }
-            withStyle(SpanStyle(brush = nameGradientBrush, fontWeight = FontWeight.ExtraBold)) {
-                append(firstName)
-            }
-        }
-    }
 
     Column(modifier = modifier) {
-        Text(
-            text = greetingText,
-            fontFamily = Inter,
-            fontSize = 21.sp,
-            lineHeight = 25.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Hello ",
+                fontFamily = Inter,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                lineHeight = 25.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Text(
+                text = firstName,
+                fontFamily = Inter,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 21.sp,
+                lineHeight = 25.sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        translate(left = shimmerOffset.value) {
+                            drawRect(
+                                brush = GreetingShimmerBrush,
+                                topLeft = Offset(-420f, 0f),
+                                size = Size(size.width + 840f, size.height),
+                                blendMode = BlendMode.SrcIn
+                            )
+                        }
+                    }
+            )
+        }
         Text(
             text = "Ready to Explore ?",
             fontFamily = Inter,
@@ -1232,7 +1301,7 @@ private fun LoadMoreDestinationsButton(
     val shape = remember { RoundedCornerShape(26.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScale = animateFloatAsState(
         targetValue = if (pressed) 0.975f else 1f,
         animationSpec = tween(durationMillis = 100, easing = RubberEaseOut),
         label = "load_more_press"
@@ -1255,8 +1324,9 @@ private fun LoadMoreDestinationsButton(
         modifier = modifier
             .height(72.dp)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScale.value
+                scaleX = scale
+                scaleY = scale
             }
             .clip(shape)
             .background(bgBrush)

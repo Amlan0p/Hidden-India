@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Castle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Diamond
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Palette
@@ -330,76 +329,6 @@ fun TripPlannerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Separate "Select Destination" button above the picture
-                val selectorShape = RoundedCornerShape(18.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(selectorShape)
-                        .background(if (isDark) Color(0xE80C1020) else Color(0xFAFFFFFF))
-                        .border(
-                            width = 1.dp,
-                            brush = glassBorderBrush(isDark, alphaBoost = 0.95f),
-                            shape = selectorShape
-                        )
-                        .clickable { sheetOpen = true }
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("dropdown_destination_picker"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(accentDiagonalBrush()),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "01",
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.5.sp,
-                                color = Color.White
-                            )
-                        }
-                        Text(
-                            text = "Select Destination",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (dest != null) {
-                            Text(
-                                text = dest.name,
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.ExpandMore,
-                            contentDescription = "Select Destination",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
                 // Clean hero photo card with ambient glow and smooth bottom-black fade
                 Box(
                     modifier = Modifier
@@ -476,7 +405,7 @@ fun TripPlannerScreen(
                                 )
                         )
 
-                        // Top floating glass labels (category + tap-to-change hint)
+                        // Top floating step badge (01) + tap-to-change hint
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -485,33 +414,31 @@ fun TripPlannerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (dest != null) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0x9E080B18))
-                                        .border(0.8.dp, accent.copy(alpha = 0.48f), RoundedCornerShape(50))
-                                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.5.dp)
-                                            .clip(CircleShape)
-                                            .background(accent)
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .shadow(
+                                        elevation = 6.dp,
+                                        shape = CircleShape,
+                                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                                        spotColor = Color.Black.copy(alpha = 0.55f)
                                     )
-                                    Text(
-                                        text = dest.category.ifBlank { "Hidden Gem" },
-                                        fontFamily = Inter,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.5.sp,
-                                        color = Color.White,
-                                        maxLines = 1
-                                    )
-                                }
-                            } else {
-                                Spacer(Modifier.width(1.dp))
+                                    .clip(CircleShape)
+                                    .background(accentDiagonalBrush())
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = Color.White.copy(alpha = 0.28f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "01",
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    color = Color.White
+                                )
                             }
 
                             Row(

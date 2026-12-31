@@ -14,6 +14,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -80,6 +82,7 @@ import `in`.hiddenindia.app.ui.theme.GlassBlue
 import `in`.hiddenindia.app.ui.theme.GlassGradientButton
 import `in`.hiddenindia.app.ui.theme.HiddenIndiaTheme
 import `in`.hiddenindia.app.ui.theme.ThemeController
+import `in`.hiddenindia.app.ui.theme.glassTransitionBackdrop
 import `in`.hiddenindia.app.ui.theme.rememberThemeController
 import `in`.hiddenindia.app.ui.viewmodel.AuthState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
+        enableHighRefreshRate()
         setContent {
             val themeController = rememberThemeController()
             val isDark = themeController.isDark
@@ -107,6 +111,34 @@ class MainActivity : ComponentActivity() {
                         HiddenIndiaRoot(authViewModel = authViewModelHolder, themeController = themeController)
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Unlocks 90Hz / 120Hz display refresh rates on devices that default apps to 60Hz.
+     * Only considers modes with the exact same physical resolution as the active mode.
+     */
+    @Suppress("DEPRECATION")
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val currentDisplay = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = currentDisplay.mode ?: return
+            val bestMode = currentDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (bestMode.refreshRate > currentMode.refreshRate + 0.5f) {
+                val params = window.attributes
+                params.preferredDisplayModeId = bestMode.modeId
+                window.attributes = params
             }
         }
     }
@@ -301,17 +333,13 @@ fun AppNavigationHost(
             return
         }
         val startId = navController.graph.findStartDestination().id
-        if (targetRoute == Screen.Discover.route) {
-            navController.popBackStack(startId, inclusive = false)
-        } else {
-            navController.navigate(targetRoute) {
-                popUpTo(startId) {
-                    inclusive = false
-                    saveState = false
-                }
-                launchSingleTop = true
-                restoreState = false
+        navController.navigate(targetRoute) {
+            popUpTo(startId) {
+                inclusive = targetRoute == Screen.Discover.route
+                saveState = false
             }
+            launchSingleTop = true
+            restoreState = false
         }
     }
 
@@ -377,57 +405,60 @@ fun AppNavigationHost(
                     }
                 )
         ) {
+            val tabSlideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
             NavHost(
                 navController = navController,
                 startDestination = Screen.Discover.route,
                 modifier = Modifier.padding(bottom = if (hideBottomBar || !padBottomForDock) 0.dp else innerPadding.calculateBottomPadding()),
                 enterTransition = {
                     val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
-                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideInHorizontally(
-                        animationSpec = tween(durationMillis = 220, easing = ease),
-                        initialOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
-                            if (forward) offset else -offset
-                        }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 170, easing = ease))
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
+                        initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                    )
                 },
                 exitTransition = {
                     val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
-                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 200, easing = ease),
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
                         targetOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.18f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
                             if (forward) -offset else offset
                         }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 140, easing = ease))
+                    ) + scaleOut(
+                        targetScale = 0.94f,
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase)
+                    ) + fadeOut(
+                        targetAlpha = 0.42f,
+                        animationSpec = tween(durationMillis = 240, easing = tabSlideEase)
+                    )
                 },
                 popEnterTransition = {
                     val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
                     val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
                     val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
-                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideInHorizontally(
-                        animationSpec = tween(durationMillis = 220, easing = ease),
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
                         initialOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.28f).toInt().coerceAtLeast(1)
+                            val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
                             if (forward) offset else -offset
                         }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 170, easing = ease))
+                    ) + scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase)
+                    ) + fadeIn(
+                        initialAlpha = 0.42f,
+                        animationSpec = tween(durationMillis = 240, easing = tabSlideEase)
+                    )
                 },
                 popExitTransition = {
                     val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
                     val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
                     val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
-                    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 200, easing = ease),
-                        targetOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.18f).toInt().coerceAtLeast(1)
-                            if (forward) -offset else offset
-                        }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 140, easing = ease))
+                        animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
+                        targetOffsetX = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                    )
                 }
             ) {
                 composable(Screen.Discover.route) {
@@ -440,11 +471,15 @@ fun AppNavigationHost(
                             navController.navigate("detail/$destId")
                         },
                         onOpenAiPlanner = {
-                            navController.navigate(Screen.TripPlanner.route)
+                            navigateToTab(Screen.TripPlanner.route)
                         },
                         onOpenAiChat = { navigateToUtility("chat") },
                         onOpenSos = { navigateToUtility("emergency") },
-                        onOpenTranslator = { navigateToUtility("translator") }
+                        onOpenTranslator = { navigateToUtility("translator") },
+                        modifier = Modifier.glassTransitionBackdrop(
+                            isDark = themeController.isDark,
+                            isActive = { transition.isRunning }
+                        )
                     )
                 }
 
@@ -488,7 +523,11 @@ fun AppNavigationHost(
                         },
                         onOpenDestination = { destId ->
                             navController.navigate("detail/$destId")
-                        }
+                        },
+                        modifier = Modifier.glassTransitionBackdrop(
+                            isDark = themeController.isDark,
+                            isActive = { transition.isRunning }
+                        )
                     )
                 }
 
@@ -535,7 +574,11 @@ fun AppNavigationHost(
                             viewModel.selectDestinationById(destId)
                             navController.navigate("detail/$destId?offline=$isOfflineOnly")
                         },
-                        offlineOnly = isOfflineOnly
+                        offlineOnly = isOfflineOnly,
+                        modifier = Modifier.glassTransitionBackdrop(
+                            isDark = themeController.isDark,
+                            isActive = { transition.isRunning }
+                        )
                     )
                 }
 
@@ -552,7 +595,11 @@ fun AppNavigationHost(
                             }
                         },
                         onOpenTranslator = { navigateToUtility("translator") },
-                        onOpenEmergency = { navigateToUtility("emergency") }
+                        onOpenEmergency = { navigateToUtility("emergency") },
+                        modifier = Modifier.glassTransitionBackdrop(
+                            isDark = themeController.isDark,
+                            isActive = { transition.isRunning }
+                        )
                     )
                 }
 
@@ -609,7 +656,11 @@ fun AppNavigationHost(
                             if (!navController.popBackStack()) {
                                 navigateToTab(Screen.Discover.route)
                             }
-                        }
+                        },
+                        modifier = Modifier.glassTransitionBackdrop(
+                            isDark = themeController.isDark,
+                            isActive = { transition.isRunning }
+                        )
                     )
                 }
 
