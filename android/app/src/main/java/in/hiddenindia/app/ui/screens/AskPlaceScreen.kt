@@ -204,7 +204,7 @@ fun AskPlaceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars),
-            contentPadding = PaddingValues(top = 128.dp, bottom = 228.dp + navBottom, start = 16.dp, end = 16.dp),
+            contentPadding = PaddingValues(top = 128.dp, bottom = 152.dp + navBottom, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(messages, key = { it.id }) { msg ->
@@ -504,7 +504,7 @@ fun AskPlaceScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(top = 24.dp, bottom = 88.dp)
+                    .padding(top = 24.dp, bottom = 12.dp)
             ) {
                 // Quick Suggestions Pill Strip hovering over the blurred stream
                 LazyRow(

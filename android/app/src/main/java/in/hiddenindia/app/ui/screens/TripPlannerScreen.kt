@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.CircularProgressIndicator
@@ -425,6 +426,8 @@ fun TripPlannerScreen(
                             ),
                             shape = heroShape
                         )
+                        .clickable { sheetOpen = true }
+                        .testTag("hero_destination_picker")
                 ) {
                     Box(
                         modifier = Modifier
@@ -440,7 +443,7 @@ fun TripPlannerScreen(
                                 contentScale = ContentScale.Crop,
                                 highRes = true,
                                 placeholderAlignment = Alignment.TopCenter,
-                                placeholderTopPadding = 32.dp,
+                                placeholderTopPadding = 44.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -458,20 +461,84 @@ fun TripPlannerScreen(
                                 )
                         )
 
-                        // Smooth bottom-black fade scrim matching DestinationCard
+                        // Smooth top + bottom-black fade scrim matching DestinationCard
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0.0f to Color(0x2804060D),
-                                        0.30f to Color.Transparent,
+                                        0.0f to Color(0x6604060D),
+                                        0.28f to Color.Transparent,
                                         0.52f to Color(0x9605070F),
                                         0.74f to Color(0xE605070F),
                                         1.0f to Color(0xFA030408)
                                     )
                                 )
                         )
+
+                        // Top floating glass labels (category + tap-to-change hint)
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (dest != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0x9E080B18))
+                                        .border(0.8.dp, accent.copy(alpha = 0.48f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.5.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                    Text(
+                                        text = dest.category.ifBlank { "Hidden Gem" },
+                                        fontFamily = Inter,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.5.sp,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.width(1.dp))
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0x9E080B18))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SwapHoriz,
+                                    contentDescription = "Change destination",
+                                    tint = Color(0xFFD6E0FF),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Tap to change",
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.5.sp,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
 
                         // Bottom overlaid destination details + Explore Lore pill
                     Column(

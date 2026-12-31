@@ -29,12 +29,14 @@ import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,20 +79,20 @@ sealed class Screen(val route: String, val title: String, val selectedIcon: Imag
     object MapExplorer : Screen("map", "Map", Icons.Filled.Map, Icons.Outlined.Map)
     object Vault : Screen("vault", "Offline", Icons.Filled.OfflinePin, Icons.Outlined.OfflinePin)
     object Favorites : Screen("favorites", "Saved", Icons.Filled.Bookmark, Icons.Outlined.Bookmark)
+    object Profile : Screen("profile", "Profile", Icons.Filled.Person, Icons.Outlined.Person)
 }
 
 private val NavItems = listOf(
     Screen.Discover,
     Screen.TripPlanner,
-    Screen.AskAi,
     Screen.MapExplorer,
     Screen.Vault,
-    Screen.Favorites
+    Screen.Profile
 )
 
 /**
  * Refined floating smoked-glass dock with ReactBits Rubber Segment physics:
- * - Clean rounded rectangle capsule (26.dp, 72.dp tall) with comfortable room for all 6 tabs
+ * - Clean rounded rectangle capsule (26.dp, 72.dp tall) with comfortable room for all 5 tabs
  * - Independent leading/trailing elastic pill edges that stretch across gaps and squash on arrival
  * - Masked active icon/label layer so icons light up cleanly inside the pill without distortion
  * - Supports horizontal pill scrubbing with hyperbolic edge rubber-banding and momentum flick
@@ -108,8 +110,7 @@ fun AppBottomNavigation(
 
     val selectedIndex = NavItems.indexOfFirst { screen ->
         baseRoute == screen.route ||
-            (screen == Screen.Discover && baseRoute == "home") ||
-            (screen == Screen.AskAi && baseRoute == "chat")
+            (screen == Screen.Discover && baseRoute == "home")
     }
 
     val dockShape = remember { RoundedCornerShape(26.dp) }

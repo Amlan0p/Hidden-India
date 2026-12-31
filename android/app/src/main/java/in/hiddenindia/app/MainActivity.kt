@@ -286,8 +286,8 @@ fun AppNavigationHost(
     val density = LocalDensity.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
 
-    // Hide floating bottom dock inside full-focus Emergency SOS & Destination Detail flows
-    val hideBottomBar = isImeOpen || currentBase in setOf("emergency")
+    // Hide floating bottom dock inside full-focus Emergency SOS & AI Chat flows
+    val hideBottomBar = isImeOpen || currentBase in setOf("emergency", "chat")
 
     fun navigateToTab(route: String) {
         val targetRoute = if (route == Screen.MapExplorer.route) {
@@ -345,10 +345,9 @@ fun AppNavigationHost(
             listOf(
                 Screen.Discover.route,
                 Screen.TripPlanner.route,
-                Screen.AskAi.route,
                 Screen.MapExplorer.route,
                 Screen.Vault.route,
-                Screen.Favorites.route
+                Screen.Profile.route
             )
         }
         val currentTabIndex = mainTabRoutes.indexOf(currentBase)
@@ -443,7 +442,7 @@ fun AppNavigationHost(
                         onOpenAiPlanner = {
                             navController.navigate(Screen.TripPlanner.route)
                         },
-                        onOpenProfile = { navigateToUtility("profile") },
+                        onOpenAiChat = { navigateToUtility("chat") },
                         onOpenSos = { navigateToUtility("emergency") },
                         onOpenTranslator = { navigateToUtility("translator") }
                     )

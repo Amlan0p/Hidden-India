@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -98,10 +99,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -155,7 +158,7 @@ fun HomeScreen(
     themeController: ThemeController,
     onDestinationClick: (String) -> Unit,
     onOpenAiPlanner: () -> Unit,
-    onOpenProfile: () -> Unit,
+    onOpenAiChat: () -> Unit,
     onOpenSos: () -> Unit,
     onOpenTranslator: () -> Unit,
     modifier: Modifier = Modifier
@@ -264,11 +267,12 @@ fun HomeScreen(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(bottom = 116.dp)
+        contentPadding = PaddingValues(bottom = 168.dp)
     ) {
         // 1. Greeting Header (isolated composable so shimmer never recomposes the LazyColumn!)
         item {
@@ -289,12 +293,12 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassIconCircle(
-                        icon = Icons.Filled.Translate,
-                        contentDescription = "Translator",
-                        onClick = onOpenTranslator,
+                        icon = if (themeController.isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                        contentDescription = "Toggle theme",
+                        onClick = { themeController.toggle() },
                         size = 38.dp,
                         iconSize = 18.dp,
-                        tint = MaterialTheme.colorScheme.tertiary,
+                        tint = if (themeController.isDark) Gold else GlassBlue,
                         isDark = isDark
                     )
                     GlassIconCircle(
@@ -308,23 +312,14 @@ fun HomeScreen(
                         isDark = isDark
                     )
                     GlassIconCircle(
-                        icon = if (themeController.isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = "Toggle theme",
-                        onClick = { themeController.toggle() },
+                        icon = Icons.Filled.Translate,
+                        contentDescription = "Translator",
+                        onClick = onOpenTranslator,
                         size = 38.dp,
                         iconSize = 18.dp,
-                        tint = if (themeController.isDark) Gold else GlassBlue,
+                        tint = MaterialTheme.colorScheme.tertiary,
                         isDark = isDark
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .border(1.5.dp, Color(0xFF7B93FF).copy(alpha = 0.65f), CircleShape)
-                            .clickable(onClick = onOpenProfile)
-                            .padding(2.dp)
-                    ) {
-                        UserAvatar(src = currentUser?.avatar, name = currentUser?.name, size = AvatarSize.Sm)
-                    }
                 }
             }
         }
@@ -836,6 +831,15 @@ fun HomeScreen(
         }
     }
 
+    AnimatedAiChatFab(
+        onClick = onOpenAiChat,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(end = 16.dp, bottom = 96.dp)
+    )
+    }
+
     if (stateMenuExpanded) {
         StatePickerBottomSheet(
             states = states,
@@ -872,6 +876,279 @@ fun HomeScreen(
             onOfflineOnlyChange = { offlineOnly = it },
             onReset = resetAll,
             onDismiss = { filterSheetOpen = false }
+        )
+    }
+}
+
+/**
+ * Isolated floating AI Chat button for the Discover page featuring a cute
+ * waving robot drawn on Canvas. All infinite animations stay scoped here so
+ * they never trigger LazyColumn recompositions.
+ */
+@Composable
+private fun AnimatedAiChatFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "ai_chat_fab")
+
+    val bobOffset by infiniteTransition.animateFloat(
+        initialValue = -0.9f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "robot_bob"
+    )
+    val glowPulse by infiniteTransition.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ai_glow_alpha"
+    )
+    val antennaPulse by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "robot_antenna_pulse"
+    )
+    val waveAngle by infiniteTransition.animateFloat(
+        initialValue = 24f,
+        targetValue = 24f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 2800
+                24f at 0 using FastOutSlowInEasing
+                -44f at 320 using FastOutSlowInEasing
+                -8f at 560 using FastOutSlowInEasing
+                -48f at 800 using FastOutSlowInEasing
+                -10f at 1040 using FastOutSlowInEasing
+                -44f at 1280 using FastOutSlowInEasing
+                24f at 1650 using FastOutSlowInEasing
+                24f at 2800
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "robot_wave_angle"
+    )
+    val eyeScaleY by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 3400
+                1f at 0
+                1f at 2920
+                0.14f at 3030
+                1f at 3150
+                1f at 3400
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "robot_eye_blink"
+    )
+
+    val pillShape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .shadow(
+                elevation = 16.dp,
+                shape = pillShape,
+                ambientColor = GlassBlue.copy(alpha = glowPulse),
+                spotColor = GlassViolet.copy(alpha = glowPulse)
+            )
+            .clip(pillShape)
+            .background(accentDiagonalBrush())
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = 0.34f),
+                shape = pillShape
+            )
+            .clickable(onClick = onClick)
+            .padding(start = 11.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)
+            .testTag("btn_home_ai_chat"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        WavingRobotIcon(
+            bobOffset = bobOffset,
+            waveAngle = waveAngle,
+            eyeScaleY = eyeScaleY,
+            antennaPulse = antennaPulse,
+            modifier = Modifier.size(30.dp)
+        )
+        Text(
+            text = "AI Chat",
+            fontFamily = Inter,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.5.sp,
+            color = Color.White,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun WavingRobotIcon(
+    bobOffset: Float,
+    waveAngle: Float,
+    eyeScaleY: Float,
+    antennaPulse: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 34f
+        val yBob = (bobOffset + 1.6f) * u
+        val cx = 14.0f * u
+
+        val visorColor = Color(0xFF0E1326)
+        val eyeGlow = Color(0xFF7CE8FF)
+        val antennaGlow = Color(0xFFB8F3FF)
+
+        // Subtle shadow glow around antenna tip
+        drawCircle(
+            color = antennaGlow.copy(alpha = 0.35f),
+            radius = 2.6f * u * antennaPulse,
+            center = Offset(cx, 3.8f * u + yBob)
+        )
+        // Antenna stem
+        drawLine(
+            color = Color.White,
+            start = Offset(cx, 8.6f * u + yBob),
+            end = Offset(cx, 4.4f * u + yBob),
+            strokeWidth = 1.5f * u,
+            cap = StrokeCap.Round
+        )
+        // Antenna bulb
+        drawCircle(
+            color = Color.White,
+            radius = 1.75f * u,
+            center = Offset(cx, 3.8f * u + yBob)
+        )
+
+        // Left & right ear nubs
+        drawRoundRect(
+            color = Color(0xFFDDE7FF),
+            topLeft = Offset(cx - 9.4f * u, 12.2f * u + yBob),
+            size = Size(2.2f * u, 4.4f * u),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
+        )
+        drawRoundRect(
+            color = Color(0xFFDDE7FF),
+            topLeft = Offset(cx + 7.2f * u, 12.2f * u + yBob),
+            size = Size(2.2f * u, 4.4f * u),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
+        )
+
+        // Robot head
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(cx - 7.8f * u, 8.2f * u + yBob),
+            size = Size(15.6f * u, 11.4f * u),
+            cornerRadius = CornerRadius(4.6f * u, 4.6f * u)
+        )
+
+        // Dark visor screen
+        drawRoundRect(
+            color = visorColor,
+            topLeft = Offset(cx - 5.9f * u, 10.4f * u + yBob),
+            size = Size(11.8f * u, 7.0f * u),
+            cornerRadius = CornerRadius(3.0f * u, 3.0f * u)
+        )
+
+        // Blinking cyan eyes
+        val eyeH = (2.7f * eyeScaleY).coerceAtLeast(0.45f) * u
+        val eyeY = 13.3f * u + yBob - eyeH / 2f
+        drawRoundRect(
+            color = eyeGlow,
+            topLeft = Offset(cx - 4.0f * u, eyeY),
+            size = Size(2.4f * u, eyeH),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
+        )
+        drawRoundRect(
+            color = eyeGlow,
+            topLeft = Offset(cx + 1.6f * u, eyeY),
+            size = Size(2.4f * u, eyeH),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
+        )
+
+        // Cute happy smile
+        val smilePath = Path().apply {
+            moveTo(cx - 2.0f * u, 15.55f * u + yBob)
+            quadraticTo(cx, 16.9f * u + yBob, cx + 2.0f * u, 15.55f * u + yBob)
+        }
+        drawPath(
+            path = smilePath,
+            color = eyeGlow.copy(alpha = 0.9f),
+            style = Stroke(width = 1.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Compact neck connector
+        drawRoundRect(
+            color = Color(0xFFDDE7FF),
+            topLeft = Offset(cx - 2.0f * u, 19.3f * u + yBob),
+            size = Size(4.0f * u, 1.8f * u),
+            cornerRadius = CornerRadius(0.8f * u, 0.8f * u)
+        )
+
+        // Left resting arm
+        drawLine(
+            color = Color.White,
+            start = Offset(cx - 5.4f * u, 22.8f * u + yBob),
+            end = Offset(cx - 8.0f * u, 25.8f * u + yBob),
+            strokeWidth = 2.6f * u,
+            cap = StrokeCap.Round
+        )
+
+        // Right waving arm pivoting cleanly from the shoulder joint
+        val shoulder = Offset(cx + 5.6f * u, 22.8f * u + yBob)
+        rotate(degrees = waveAngle, pivot = shoulder) {
+            // Arm segment
+            drawLine(
+                color = Color.White,
+                start = shoulder,
+                end = Offset(shoulder.x + 5.6f * u, shoulder.y),
+                strokeWidth = 2.7f * u,
+                cap = StrokeCap.Round
+            )
+            // Little palm + waving thumb
+            drawCircle(
+                color = Color.White,
+                radius = 1.85f * u,
+                center = Offset(shoulder.x + 6.4f * u, shoulder.y)
+            )
+            drawCircle(
+                color = eyeGlow.copy(alpha = 0.85f),
+                radius = 0.65f * u,
+                center = Offset(shoulder.x + 6.4f * u, shoulder.y)
+            )
+        }
+
+        // Cute rounded body
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(cx - 5.4f * u, 20.8f * u + yBob),
+            size = Size(10.8f * u, 7.6f * u),
+            cornerRadius = CornerRadius(3.4f * u, 3.4f * u)
+        )
+
+        // Glowing chest core dot
+        drawCircle(
+            color = GlassBlue.copy(alpha = 0.85f),
+            radius = 1.9f * u,
+            center = Offset(cx, 24.6f * u + yBob)
+        )
+        drawCircle(
+            color = eyeGlow,
+            radius = 1.05f * u,
+            center = Offset(cx, 24.6f * u + yBob)
         )
     }
 }
