@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -41,7 +42,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,8 +65,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import `in`.hiddenindia.app.ui.components.AppBottomNavigation
+import `in`.hiddenindia.app.ui.components.InteractiveCoverPager
 import `in`.hiddenindia.app.ui.components.Screen
-import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import `in`.hiddenindia.app.ui.screens.AskPlaceScreen
 import `in`.hiddenindia.app.ui.screens.DestinationDetailScreen
 import `in`.hiddenindia.app.ui.screens.EmergencySOSScreen
@@ -82,7 +87,6 @@ import `in`.hiddenindia.app.ui.theme.GlassBlue
 import `in`.hiddenindia.app.ui.theme.GlassGradientButton
 import `in`.hiddenindia.app.ui.theme.HiddenIndiaTheme
 import `in`.hiddenindia.app.ui.theme.ThemeController
-import `in`.hiddenindia.app.ui.theme.glassTransitionBackdrop
 import `in`.hiddenindia.app.ui.theme.rememberThemeController
 import `in`.hiddenindia.app.ui.viewmodel.AuthState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -309,9 +313,23 @@ fun AppNavigationHost(
     navController: NavHostController,
     themeController: ThemeController
 ) {
+    val mainTabRoutes = remember {
+        listOf(
+            Screen.Discover.route,
+            Screen.TripPlanner.route,
+            Screen.MapExplorer.route,
+            Screen.Vault.route,
+            Screen.Profile.route
+        )
+    }
+    var activeTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var mapOfflineArg by rememberSaveable { mutableStateOf(false) }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Discover.route
+    val currentRoute = navBackStackEntry?.destination?.route ?: "main_tabs"
     val currentBase = currentRoute.substringBefore("?").substringBefore("/")
+    val isOnMainTabs = currentBase == "main_tabs"
+    val effectiveCurrentRoute = if (isOnMainTabs) mainTabRoutes[activeTabIndex] else currentRoute
     val selectedDestination by viewModel.selectedDestination.collectAsState()
 
     val isOfflineModeState by viewModel.isOfflineMode.collectAsState()
@@ -321,25 +339,23 @@ fun AppNavigationHost(
     // Hide floating bottom dock inside full-focus Emergency SOS & AI Chat flows
     val hideBottomBar = isImeOpen || currentBase in setOf("emergency", "chat")
 
-    fun navigateToTab(route: String) {
-        val targetRoute = if (route == Screen.MapExplorer.route) {
-            "${Screen.MapExplorer.route}?offline=false"
-        } else {
-            route
+    fun navigateToTab(route: String, offline: Boolean = false) {
+        val targetBase = route.substringBefore("?").substringBefore("/")
+        val targetIdx = mainTabRoutes.indexOf(targetBase)
+        if (targetIdx < 0) return
+        if (targetBase == Screen.MapExplorer.route) {
+            mapOfflineArg = offline
         }
-        val targetBase = targetRoute.substringBefore("?").substringBefore("/")
-        val currentOfflineArg = navBackStackEntry?.arguments?.getBoolean("offline") ?: false
-        if (currentBase == targetBase && !(targetBase == Screen.MapExplorer.route && currentOfflineArg)) {
-            return
-        }
-        val startId = navController.graph.findStartDestination().id
-        navController.navigate(targetRoute) {
-            popUpTo(startId) {
-                inclusive = targetRoute == Screen.Discover.route
-                saveState = false
+        activeTabIndex = targetIdx
+        if (!isOnMainTabs) {
+            val popped = navController.popBackStack("main_tabs", inclusive = false)
+            if (!popped) {
+                val startId = navController.graph.findStartDestination().id
+                navController.navigate("main_tabs") {
+                    popUpTo(startId) { inclusive = true; saveState = false }
+                    launchSingleTop = true
+                }
             }
-            launchSingleTop = true
-            restoreState = false
         }
     }
 
@@ -361,7 +377,7 @@ fun AppNavigationHost(
                 exit = fadeOut(tween(150)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 }
             ) {
                 AppBottomNavigation(
-                    currentRoute = currentRoute,
+                    currentRoute = effectiveCurrentRoute,
                     onNavigate = { route -> navigateToTab(route) }
                 )
             }
@@ -369,62 +385,23 @@ fun AppNavigationHost(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize()
     ) { innerPadding ->
-        val mainTabRoutes = remember {
-            listOf(
-                Screen.Discover.route,
-                Screen.TripPlanner.route,
-                Screen.MapExplorer.route,
-                Screen.Vault.route,
-                Screen.Profile.route
-            )
-        }
-        val currentTabIndex = mainTabRoutes.indexOf(currentBase)
-        val mainSwipeEnabled = currentTabIndex >= 0
-
-        fun routeBase(route: String?): String = route?.substringBefore("?")?.substringBefore("/") ?: ""
-
-        fun isForwardNavigation(fromRoute: String?, toRoute: String?): Boolean {
-            val fromIdx = mainTabRoutes.indexOf(routeBase(fromRoute))
-            val toIdx = mainTabRoutes.indexOf(routeBase(toRoute))
-            return if (fromIdx >= 0 && toIdx >= 0) toIdx >= fromIdx else true
-        }
-
         val padBottomForDock = false
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalTabSwipe(
-                    enabled = mainSwipeEnabled,
-                    canSwipeLeft = mainSwipeEnabled && currentTabIndex < mainTabRoutes.lastIndex,
-                    canSwipeRight = mainSwipeEnabled && currentTabIndex > 0,
-                    onSwipeLeft = {
-                        mainTabRoutes.getOrNull(currentTabIndex + 1)?.let { navigateToTab(it) }
-                    },
-                    onSwipeRight = {
-                        mainTabRoutes.getOrNull(currentTabIndex - 1)?.let { navigateToTab(it) }
-                    }
-                )
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val tabSlideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
             NavHost(
                 navController = navController,
-                startDestination = Screen.Discover.route,
+                startDestination = "main_tabs",
                 modifier = Modifier.padding(bottom = if (hideBottomBar || !padBottomForDock) 0.dp else innerPadding.calculateBottomPadding()),
                 enterTransition = {
-                    val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
                     slideInHorizontally(
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
-                        initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                        initialOffsetX = { fullWidth -> fullWidth }
                     )
                 },
                 exitTransition = {
-                    val forward = isForwardNavigation(initialState.destination.route, targetState.destination.route)
                     slideOutHorizontally(
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
-                        targetOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
-                            if (forward) -offset else offset
-                        }
+                        targetOffsetX = { fullWidth -> -(fullWidth * 0.26f).toInt().coerceAtLeast(1) }
                     ) + scaleOut(
                         targetScale = 0.94f,
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase)
@@ -434,15 +411,9 @@ fun AppNavigationHost(
                     )
                 },
                 popEnterTransition = {
-                    val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
-                    val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
-                    val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
                     slideInHorizontally(
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
-                        initialOffsetX = { fullWidth ->
-                            val offset = (fullWidth * 0.26f).toInt().coerceAtLeast(1)
-                            if (forward) offset else -offset
-                        }
+                        initialOffsetX = { fullWidth -> -(fullWidth * 0.26f).toInt().coerceAtLeast(1) }
                     ) + scaleIn(
                         initialScale = 0.94f,
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase)
@@ -452,35 +423,96 @@ fun AppNavigationHost(
                     )
                 },
                 popExitTransition = {
-                    val fromIdx = mainTabRoutes.indexOf(routeBase(initialState.destination.route))
-                    val toIdx = mainTabRoutes.indexOf(routeBase(targetState.destination.route))
-                    val forward = if (fromIdx >= 0 && toIdx >= 0) toIdx > fromIdx else false
                     slideOutHorizontally(
                         animationSpec = tween(durationMillis = 260, easing = tabSlideEase),
-                        targetOffsetX = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                        targetOffsetX = { fullWidth -> fullWidth }
                     )
                 }
             ) {
-                composable(Screen.Discover.route) {
-                    HomeScreen(
-                        viewModel = viewModel,
-                        authViewModel = authViewModel,
-                        themeController = themeController,
-                        onDestinationClick = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId")
+                composable("main_tabs") {
+                    BackHandler(enabled = activeTabIndex != 0) {
+                        activeTabIndex = 0
+                    }
+                    InteractiveCoverPager(
+                        pageCount = mainTabRoutes.size,
+                        selectedIndex = activeTabIndex,
+                        onSelectIndex = { newIdx ->
+                            if (newIdx == 2 && activeTabIndex != 2) {
+                                mapOfflineArg = false
+                            }
+                            activeTabIndex = newIdx
                         },
-                        onOpenAiPlanner = {
-                            navigateToTab(Screen.TripPlanner.route)
-                        },
-                        onOpenAiChat = { navigateToUtility("chat") },
-                        onOpenSos = { navigateToUtility("emergency") },
-                        onOpenTranslator = { navigateToUtility("translator") },
-                        modifier = Modifier.glassTransitionBackdrop(
-                            isDark = themeController.isDark,
-                            isActive = { transition.isRunning }
-                        )
-                    )
+                        enabled = true,
+                        drawOpaqueBackdrop = true,
+                        modifier = Modifier.fillMaxSize()
+                    ) { pageIdx ->
+                        when (pageIdx) {
+                            0 -> HomeScreen(
+                                viewModel = viewModel,
+                                authViewModel = authViewModel,
+                                themeController = themeController,
+                                onDestinationClick = { destId ->
+                                    viewModel.selectDestinationById(destId)
+                                    navController.navigate("detail/$destId")
+                                },
+                                onOpenAiPlanner = {
+                                    navigateToTab(Screen.TripPlanner.route)
+                                },
+                                onOpenAiChat = { navigateToUtility("chat") },
+                                onOpenSos = { navigateToUtility("emergency") },
+                                onOpenTranslator = { navigateToUtility("translator") }
+                            )
+                            1 -> TripPlannerScreen(
+                                viewModel = viewModel,
+                                preselectedDestination = selectedDestination,
+                                onItineraryGenerated = {
+                                    navController.navigate("itinerary_result")
+                                },
+                                onOpenDestination = { destId ->
+                                    navController.navigate("detail/$destId")
+                                }
+                            )
+                            2 -> InteractiveMapScreen(
+                                viewModel = viewModel,
+                                onDestinationSelected = { destId ->
+                                    viewModel.selectDestinationById(destId)
+                                    navController.navigate("detail/$destId?offline=$mapOfflineArg")
+                                },
+                                offlineOnly = mapOfflineArg
+                            )
+                            3 -> OfflineVaultScreen(
+                                viewModel = viewModel,
+                                onOpenDestination = { destId ->
+                                    viewModel.selectDestinationById(destId)
+                                    navController.navigate("detail/$destId?offline=$isOfflineModeState")
+                                },
+                                onOpenMap = {
+                                    navigateToTab(Screen.MapExplorer.route, offline = isOfflineModeState)
+                                },
+                                onOpenTranslator = { navigateToUtility("translator") },
+                                onOpenEmergency = { navigateToUtility("emergency") }
+                            )
+                            4 -> ProfileScreen(
+                                viewModel = viewModel,
+                                authViewModel = authViewModel,
+                                themeController = themeController,
+                                onOpenDestination = { destId ->
+                                    viewModel.selectDestinationById(destId)
+                                    navController.navigate("detail/$destId")
+                                },
+                                onOpenItinerary = {
+                                    navController.navigate("itinerary_result")
+                                },
+                                onOpenVault = { navigateToTab(Screen.Vault.route) },
+                                onOpenFavorites = { navigateToUtility(Screen.Favorites.route) },
+                                onOpenTranslator = { navigateToUtility("translator") },
+                                onOpenEmergency = { navigateToUtility("emergency") },
+                                onOpenResponsibleTourism = { navigateToUtility("responsible_tourism") },
+                                onLogout = { authViewModel.logout() },
+                                onBack = { navigateToTab(Screen.Discover.route) }
+                            )
+                        }
+                    }
                 }
 
                 composable(
@@ -503,7 +535,7 @@ fun AppNavigationHost(
                             onBack = { navController.popBackStack() },
                             onPlanTrip = { destination ->
                                 viewModel.selectedDestination.value = destination
-                                navController.navigate(Screen.TripPlanner.route)
+                                navigateToTab(Screen.TripPlanner.route)
                             },
                             onAskAi = { destination ->
                                 viewModel.selectedDestination.value = destination
@@ -512,23 +544,6 @@ fun AppNavigationHost(
                             isOfflineOnly = isOfflineOnly
                         )
                     }
-                }
-
-                composable(Screen.TripPlanner.route) {
-                    TripPlannerScreen(
-                        viewModel = viewModel,
-                        preselectedDestination = selectedDestination,
-                        onItineraryGenerated = {
-                            navController.navigate("itinerary_result")
-                        },
-                        onOpenDestination = { destId ->
-                            navController.navigate("detail/$destId")
-                        },
-                        modifier = Modifier.glassTransitionBackdrop(
-                            isDark = themeController.isDark,
-                            isActive = { transition.isRunning }
-                        )
-                    )
                 }
 
                 composable("itinerary_result") {
@@ -548,58 +563,8 @@ fun AppNavigationHost(
                                 lng = lng,
                                 section = "ALL"
                             )
-                            val startId = navController.graph.findStartDestination().id
-                            navController.navigate("${Screen.MapExplorer.route}?offline=false") {
-                                popUpTo(startId) {
-                                    inclusive = false
-                                    saveState = false
-                                }
-                                launchSingleTop = true
-                                restoreState = false
-                            }
+                            navigateToTab(Screen.MapExplorer.route, offline = false)
                         }
-                    )
-                }
-
-                composable(
-                    route = "${Screen.MapExplorer.route}?offline={offline}",
-                    arguments = listOf(
-                        navArgument("offline") { type = NavType.BoolType; defaultValue = false }
-                    )
-                ) { backStackEntry ->
-                    val isOfflineOnly = backStackEntry.arguments?.getBoolean("offline") ?: false
-                    InteractiveMapScreen(
-                        viewModel = viewModel,
-                        onDestinationSelected = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId?offline=$isOfflineOnly")
-                        },
-                        offlineOnly = isOfflineOnly,
-                        modifier = Modifier.glassTransitionBackdrop(
-                            isDark = themeController.isDark,
-                            isActive = { transition.isRunning }
-                        )
-                    )
-                }
-
-                composable(Screen.Vault.route) {
-                    OfflineVaultScreen(
-                        viewModel = viewModel,
-                        onOpenDestination = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId?offline=$isOfflineModeState")
-                        },
-                        onOpenMap = {
-                            navController.navigate("${Screen.MapExplorer.route}?offline=$isOfflineModeState") {
-                                launchSingleTop = true
-                            }
-                        },
-                        onOpenTranslator = { navigateToUtility("translator") },
-                        onOpenEmergency = { navigateToUtility("emergency") },
-                        modifier = Modifier.glassTransitionBackdrop(
-                            isDark = themeController.isDark,
-                            isActive = { transition.isRunning }
-                        )
                     )
                 }
 
@@ -634,41 +599,11 @@ fun AppNavigationHost(
                     )
                 }
 
-                composable("profile") {
-                    ProfileScreen(
-                        viewModel = viewModel,
-                        authViewModel = authViewModel,
-                        themeController = themeController,
-                        onOpenDestination = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId")
-                        },
-                        onOpenItinerary = {
-                            navController.navigate("itinerary_result")
-                        },
-                        onOpenVault = { navigateToTab(Screen.Vault.route) },
-                        onOpenFavorites = { navigateToTab(Screen.Favorites.route) },
-                        onOpenTranslator = { navigateToUtility("translator") },
-                        onOpenEmergency = { navigateToUtility("emergency") },
-                        onOpenResponsibleTourism = { navigateToUtility("responsible_tourism") },
-                        onLogout = { authViewModel.logout() },
-                        onBack = {
-                            if (!navController.popBackStack()) {
-                                navigateToTab(Screen.Discover.route)
-                            }
-                        },
-                        modifier = Modifier.glassTransitionBackdrop(
-                            isDark = themeController.isDark,
-                            isActive = { transition.isRunning }
-                        )
-                    )
-                }
-
                 composable("responsible_tourism") {
                     ResponsibleTourismScreen(
                         onBack = {
                             if (!navController.popBackStack()) {
-                                navController.navigate(Screen.Discover.route)
+                                navigateToTab(Screen.Discover.route)
                             }
                         }
                     )
@@ -679,7 +614,7 @@ fun AppNavigationHost(
                         viewModel = viewModel,
                         onBack = {
                             if (!navController.popBackStack()) {
-                                navController.navigate(Screen.Discover.route)
+                                navigateToTab(Screen.Discover.route)
                             }
                         }
                     )
@@ -690,7 +625,7 @@ fun AppNavigationHost(
                         viewModel = viewModel,
                         onBack = {
                             if (!navController.popBackStack()) {
-                                navController.navigate(Screen.Discover.route)
+                                navigateToTab(Screen.Discover.route)
                             }
                         }
                     )

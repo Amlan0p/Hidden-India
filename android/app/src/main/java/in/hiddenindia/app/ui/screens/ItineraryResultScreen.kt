@@ -82,8 +82,7 @@ import androidx.compose.ui.unit.sp
 import `in`.hiddenindia.app.data.Destination
 import `in`.hiddenindia.app.data.ItineraryActivity
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
-import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
-import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
+import `in`.hiddenindia.app.ui.components.InteractiveCoverContent
 import `in`.hiddenindia.app.ui.theme.ForestGreen
 import `in`.hiddenindia.app.ui.theme.GlassAmber
 import `in`.hiddenindia.app.ui.theme.GlassBlue
@@ -443,19 +442,7 @@ fun ItineraryResultScreen(
         val selectedDayIndex = plan.dayPlans.indexOfFirst { it.dayNumber == selectedDay }.let { if (it >= 0) it else 0 }
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalTabSwipe(
-                    enabled = plan.dayPlans.size > 1,
-                    canSwipeLeft = selectedDayIndex < plan.dayPlans.lastIndex,
-                    canSwipeRight = selectedDayIndex > 0,
-                    onSwipeLeft = {
-                        plan.dayPlans.getOrNull(selectedDayIndex + 1)?.let { selectedDay = it.dayNumber }
-                    },
-                    onSwipeRight = {
-                        plan.dayPlans.getOrNull(selectedDayIndex - 1)?.let { selectedDay = it.dayNumber }
-                    }
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1148,11 +1135,16 @@ fun ItineraryResultScreen(
 
             if (plan.dayPlans.isNotEmpty()) {
                 item(key = "itinerary_day_content") {
-                    SwipeTabAnimatedContent(
-                        targetIndex = selectedDayIndex,
-                        label = "itinerary_day_transition"
+                    InteractiveCoverContent(
+                        pageCount = plan.dayPlans.size,
+                        selectedIndex = selectedDayIndex,
+                        onSelectIndex = { idx ->
+                            plan.dayPlans.getOrNull(idx)?.let { selectedDay = it.dayNumber }
+                        },
+                        enabled = plan.dayPlans.size > 1,
+                        drawOpaqueBackdrop = true
                     ) { dayIdx ->
-                        val day = plan.dayPlans.getOrNull(dayIdx) ?: return@SwipeTabAnimatedContent
+                        val day = plan.dayPlans.getOrNull(dayIdx) ?: return@InteractiveCoverContent
                         val dayImages = resolvedImagesByDay[day.dayNumber].orEmpty()
                         Column(
                             modifier = Modifier.fillMaxWidth(),

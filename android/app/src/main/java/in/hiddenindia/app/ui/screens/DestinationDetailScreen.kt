@@ -85,11 +85,10 @@ import coil.request.ImageRequest
 import `in`.hiddenindia.app.data.Destination
 import `in`.hiddenindia.app.network.ApiResult
 import `in`.hiddenindia.app.network.NearestEmergencyResponse
+import `in`.hiddenindia.app.ui.components.InteractiveCoverContent
 import `in`.hiddenindia.app.ui.components.SmartNetworkImage
-import `in`.hiddenindia.app.ui.components.SwipeTabAnimatedContent
 import `in`.hiddenindia.app.ui.components.ThemedImagePlaceholder
 import `in`.hiddenindia.app.ui.components.WikiVerifiedImage
-import `in`.hiddenindia.app.ui.components.horizontalTabSwipe
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.filled.Route
@@ -200,14 +199,7 @@ fun DestinationDetailScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalTabSwipe(
-                    canSwipeLeft = selectedTabIndex < tabs.lastIndex,
-                    canSwipeRight = selectedTabIndex > 0,
-                    onSwipeLeft = { selectedTabIndex = (selectedTabIndex + 1).coerceAtMost(tabs.lastIndex) },
-                    onSwipeRight = { selectedTabIndex = (selectedTabIndex - 1).coerceAtLeast(0) }
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 210.dp)
         ) {
             // Hero Image Header — curved bottom corners so the dark faded edge bends cleanly where image ends
@@ -687,9 +679,12 @@ fun DestinationDetailScreen(
 
             // Tab Content
             item(key = "detail_tab_content") {
-                SwipeTabAnimatedContent(
-                    targetIndex = selectedTabIndex,
-                    label = "detail_tab_transition"
+                InteractiveCoverContent(
+                    pageCount = tabs.size,
+                    selectedIndex = selectedTabIndex,
+                    onSelectIndex = { selectedTabIndex = it },
+                    enabled = tabs.size > 1,
+                    drawOpaqueBackdrop = true
                 ) { tabIdx ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         when (tabIdx) {

@@ -1151,9 +1151,9 @@ private fun WavingRobotIcon(
             cornerRadius = CornerRadius(0.8f * u, 0.8f * u)
         )
 
-        // Left resting arm (mirrors the right arm's length, thickness, and palm)
+        // Left waving arm pivoting cleanly from the shoulder joint (waves on the outer left side)
         val leftShoulder = Offset(cx - 5.6f * u, 22.8f * u + yBob)
-        rotate(degrees = -24f, pivot = leftShoulder) {
+        rotate(degrees = -waveAngle, pivot = leftShoulder) {
             drawLine(
                 color = Color.White,
                 start = leftShoulder,
@@ -1173,9 +1173,9 @@ private fun WavingRobotIcon(
             )
         }
 
-        // Right waving arm pivoting cleanly from the shoulder joint
+        // Right resting arm (mirrors the left arm's length, thickness, and palm)
         val shoulder = Offset(cx + 5.6f * u, 22.8f * u + yBob)
-        rotate(degrees = waveAngle, pivot = shoulder) {
+        rotate(degrees = 24f, pivot = shoulder) {
             // Arm segment
             drawLine(
                 color = Color.White,
