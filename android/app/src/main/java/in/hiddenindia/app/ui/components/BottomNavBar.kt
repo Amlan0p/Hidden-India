@@ -41,7 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +113,10 @@ fun AppBottomNavigation(
     val selectedIndex = NavItems.indexOfFirst { screen ->
         baseRoute == screen.route ||
             (screen == Screen.Discover && baseRoute == "home")
+    }
+    var lastValidSelectedIndex by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
+    if (selectedIndex >= 0) {
+        lastValidSelectedIndex = selectedIndex
     }
 
     val dockShape = remember { RoundedCornerShape(26.dp) }
@@ -217,7 +223,7 @@ fun AppBottomNavigation(
 
                 val rubberState = rememberRubberSegmentState(
                     slotCount = NavItems.size,
-                    selectedIndex = selectedIndex.coerceAtLeast(0),
+                    selectedIndex = lastValidSelectedIndex,
                     slotWidthPx = itemWidthPx,
                     squashDp = 4.dp,
                     stretchFactor = 1.0f
@@ -228,7 +234,7 @@ fun AppBottomNavigation(
                         .fillMaxSize()
                         .rememberRubberSegmentDrag(
                             state = rubberState,
-                            selectedIndex = selectedIndex.coerceAtLeast(0),
+                            selectedIndex = lastValidSelectedIndex,
                             enabled = selectedIndex >= 0,
                             onSelect = { target -> onNavigate(NavItems[target].route) }
                         )

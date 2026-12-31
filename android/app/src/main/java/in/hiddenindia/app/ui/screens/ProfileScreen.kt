@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Verified
@@ -92,7 +90,6 @@ import `in`.hiddenindia.app.ui.theme.accentDiagonalBrush
 import `in`.hiddenindia.app.ui.theme.accentGradientBrush
 import `in`.hiddenindia.app.ui.theme.defaultAvatarForAccount
 import `in`.hiddenindia.app.ui.theme.glassBorderBrush
-import `in`.hiddenindia.app.ui.theme.glassFillColor
 import `in`.hiddenindia.app.ui.theme.normalizeAvatarSvg
 import `in`.hiddenindia.app.ui.viewmodel.AuthFormState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -147,47 +144,13 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(glassFillColor(isDark, elevated = true))
-                            .border(0.8.dp, glassBorderBrush(isDark, 0.9f), CircleShape)
-                            .clickable(onClick = onBack)
-                            .testTag("btn_profile_back"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = null,
-                            tint = if (isDark) Color(0xFFB3C4FF) else GlassBlue,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = "Settings",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 25.sp,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
+                Text(
+                    text = "Profile",
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 25.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
                 Row(
                     modifier = Modifier
