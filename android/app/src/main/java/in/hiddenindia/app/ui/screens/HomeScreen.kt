@@ -388,25 +388,28 @@ fun HomeScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(10.dp))
+                    val searchTextStyle = TextStyle(
+                        fontFamily = Inter,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     BasicTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
-                        textStyle = TextStyle(
-                            fontFamily = Inter,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = searchTextStyle,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.weight(1f),
                         decorationBox = { innerTextField ->
-                            Box {
+                            Box(contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
                                         text = "Search destinations...",
-                                        fontFamily = Inter,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = searchTextStyle.copy(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        maxLines = 1
                                     )
                                 }
                                 innerTextField()
@@ -1516,24 +1519,27 @@ private fun StatePickerBottomSheet(
                     modifier = Modifier.size(18.dp)
                 )
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    val stateSearchStyle = TextStyle(
+                        fontFamily = Inter,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
                         cursorBrush = SolidColor(GlassBlue),
-                        textStyle = TextStyle(
-                            fontFamily = Inter,
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
+                        textStyle = stateSearchStyle,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (query.isEmpty()) {
                         Text(
                             text = "Search states or regions…",
-                            fontFamily = Inter,
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            style = stateSearchStyle.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            ),
+                            maxLines = 1
                         )
                     }
                 }

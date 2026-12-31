@@ -43,11 +43,12 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import `in`.hiddenindia.app.ui.components.GlassSelectorOption
+import `in`.hiddenindia.app.ui.components.GlassSelectorSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -134,7 +135,6 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
     var gpsRequestId by remember { mutableStateOf(0) }
 
     var manualDest by remember { mutableStateOf<Destination?>(null) }
-    var searchFilter by remember { mutableStateOf("") }
     var manualMenuOpen by remember { mutableStateOf(false) }
     var isLookingUpManual by remember { mutableStateOf(false) }
     var manualLookupFailed by remember { mutableStateOf(false) }
@@ -315,13 +315,6 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
         else -> "\uD83C\uDDEE\uD83C\uDDF3 Pan-India"
     }
 
-    val filteredDestinations = remember(allDestinations, searchFilter) {
-        if (searchFilter.isBlank()) allDestinations
-        else allDestinations.filter {
-            it.name.contains(searchFilter, true) || it.state.contains(searchFilter, true) || it.region.contains(searchFilter, true)
-        }
-    }
-
     fun dial(number: String) {
         if (number.isBlank()) return
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
@@ -476,36 +469,93 @@ fun EmergencySOSScreen(onBack: () -> Unit, viewModel: MainViewModel? = null) {
                         Text("  Select Your Current City / District", fontFamily = PlayfairDisplay, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp, vertical = 10.dp)
+                    val isDarkSos = LocalHiddenIndiaIsDark.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDarkSos) Color(0xFF0C1020) else MaterialTheme.colorScheme.background)
+                            .border(
+                                1.dp,
+                                if (manualDest != null) Color(0xFFEF4444).copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable { manualMenuOpen = true }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BasicTextField(value = searchFilter, onValueChange = { searchFilter = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface))
-                        if (searchFilter.isEmpty()) Text("Search by city, district or state...", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).clickable { manualMenuOpen = true }.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                manualDest?.let { "${it.name}, ${it.state} (${it.region})" } ?: "-- National Emergency Services (Pan-India) --",
-                                fontFamily = JetBrainsMono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface
+                                text = manualDest?.name ?: "National Emergency Services",
+                                fontFamily = Inter,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = manualDest?.let { "${it.state} • ${it.region}" } ?: "Pan-India hotlines (tap to pick a city)",
+                                fontFamily = Inter,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
-                        DropdownMenu(
-                            expanded = manualMenuOpen,
-                            onDismissRequest = { manualMenuOpen = false },
-                            containerColor = if (LocalHiddenIndiaIsDark.current) Color(0xFF0E1224) else Color.White,
-                            modifier = Modifier.heightIn(max = 360.dp)
-                        ) {
-                            DropdownMenuItem(text = { Text("-- National Emergency Services (Pan-India) --") }, onClick = { manualDest = null; manualMenuOpen = false })
-                            filteredDestinations.forEach { dest ->
-                                DropdownMenuItem(text = { Text("${dest.name}, ${dest.state} (${dest.region})") }, onClick = { manualDest = dest; manualMenuOpen = false })
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Choose city",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (manualMenuOpen) {
+                        val emergencyLocationOptions = remember(allDestinations) {
+                            buildList {
+                                add(
+                                    GlassSelectorOption(
+                                        key = "__NATIONAL__",
+                                        title = "National Emergency Services",
+                                        subtitle = "Pan-India hotlines (112 / 108 / 1363)",
+                                        searchTerms = "national emergency pan india all india",
+                                        isAllOption = true
+                                    )
+                                )
+                                allDestinations.forEach { dest ->
+                                    add(
+                                        GlassSelectorOption(
+                                            key = dest.id,
+                                            title = dest.name,
+                                            subtitle = listOf(dest.state, dest.region)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" • "),
+                                            searchTerms = "${dest.name} ${dest.state} ${dest.region}"
+                                        )
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
                         }
+                        GlassSelectorSheet(
+                            title = "Select Location",
+                            subtitle = "Local hospital & police contacts for your city",
+                            options = emergencyLocationOptions,
+                            selectedKey = manualDest?.id ?: "__NATIONAL__",
+                            searchPlaceholder = "Search by city, district, or state…",
+                            emptyText = "No matching cities found",
+                            optionIcon = Icons.Filled.LocationCity,
+                            allOptionIcon = Icons.Filled.Shield,
+                            accentColor = Color(0xFFEF4444),
+                            isDark = isDarkSos,
+                            onDismiss = { manualMenuOpen = false },
+                            onSelect = { option ->
+                                manualDest = if (option.key == "__NATIONAL__") null
+                                else allDestinations.find { it.id == option.key }
+                                manualMenuOpen = false
+                            }
+                        )
                     }
                     Text(
                         if (manualDest != null) "Local emergency contacts for your selected city are loaded below." else "Select a city above for local hospital & police numbers, or use the National Hotlines below.",

@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,10 +41,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import `in`.hiddenindia.app.data.Destination
+import `in`.hiddenindia.app.ui.theme.Inter
 import `in`.hiddenindia.app.ui.theme.JetBrainsMono
 import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
 
@@ -101,23 +105,58 @@ fun DestinationPickerSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
-                Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                Box(
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    val searchStyle = TextStyle(
+                        fontFamily = Inter,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = searchStyle
                     )
                     if (query.isEmpty()) {
-                        Text("Type destination, state, or region…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                        Text(
+                            "Type destination, state, or region…",
+                            style = searchStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
             Row(modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickFilterDropdown(label = "State", value = stateFilter, options = states, onSelect = { stateFilter = it }, modifier = Modifier.weight(1f))
-                QuickFilterDropdown(label = "Theme", value = categoryFilter, options = categories, onSelect = { categoryFilter = it }, modifier = Modifier.weight(1f))
+                QuickFilterDropdown(
+                    label = "State",
+                    sheetTitle = "Filter by State",
+                    sheetSubtitle = "${(states.size - 1).coerceAtLeast(0)} states & union territories",
+                    value = stateFilter,
+                    options = states,
+                    searchPlaceholder = "Search states…",
+                    optionIcon = Icons.Filled.Place,
+                    onSelect = { stateFilter = it },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickFilterDropdown(
+                    label = "Theme",
+                    sheetTitle = "Filter by Theme",
+                    sheetSubtitle = "${(categories.size - 1).coerceAtLeast(0)} travel themes",
+                    value = categoryFilter,
+                    options = categories,
+                    searchPlaceholder = "Search themes…",
+                    optionIcon = Icons.Filled.Palette,
+                    onSelect = { categoryFilter = it },
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             Text(
@@ -271,43 +310,83 @@ fun DestinationPickerThumbnail(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickFilterDropdown(
     label: String,
+    sheetTitle: String,
+    sheetSubtitle: String,
     value: String,
     options: List<String>,
+    searchPlaceholder: String,
+    optionIcon: androidx.compose.ui.graphics.vector.ImageVector,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { expanded = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("$label: $value", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        }
-        val isDark = `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark.current
-        androidx.compose.material3.DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF101528) else androidx.compose.ui.graphics.Color.White,
-            modifier = Modifier.heightIn(max = 360.dp)
-        ) {
-            options.forEach { opt ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(opt) },
-                    onClick = { onSelect(opt); expanded = false }
+    val isDark = `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark.current
+    val isFiltered = value != "All"
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f)
+                else if (isDark) androidx.compose.ui.graphics.Color(0xFF151C34)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .border(
+                width = 0.8.dp,
+                color = if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable { expanded = true }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "$label: $value",
+            fontFamily = Inter,
+            fontSize = 11.5.sp,
+            fontWeight = if (isFiltered) FontWeight.SemiBold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+
+    if (expanded) {
+        val selectorOptions = remember(options) {
+            options.map { opt ->
+                val isAll = opt == "All"
+                GlassSelectorOption(
+                    key = opt,
+                    title = if (isAll) "All ${label}s" else opt,
+                    isAllOption = isAll
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
         }
+        GlassSelectorSheet(
+            title = sheetTitle,
+            subtitle = sheetSubtitle,
+            options = selectorOptions,
+            selectedKey = value,
+            searchPlaceholder = searchPlaceholder,
+            optionIcon = optionIcon,
+            isDark = isDark,
+            onDismiss = { expanded = false },
+            onSelect = { chosen ->
+                onSelect(chosen.key)
+                expanded = false
+            }
+        )
     }
 }

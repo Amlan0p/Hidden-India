@@ -443,7 +443,7 @@ fun ItineraryResultScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Destination Hero Cover — matches DestinationCard ambient glow & progressive bottom-black fade
@@ -464,6 +464,7 @@ fun ItineraryResultScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                             .shadow(
                                 elevation = if (isDark) 20.dp else 12.dp,
                                 shape = cardShape,
@@ -754,6 +755,7 @@ fun ItineraryResultScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(GlassAmber.copy(alpha = if (isDark) 0.12f else 0.10f))
                             .border(0.8.dp, GlassAmber.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
@@ -785,6 +787,7 @@ fun ItineraryResultScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .clip(panelShape)
                         .background(if (isDark) Color(0xE80A0D18) else Color(0xF8FFFFFF))
                         .border(1.dp, glassBorderBrush(isDark, 0.95f), panelShape)
@@ -993,6 +996,7 @@ fun ItineraryResultScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .shadow(
                             elevation = if (isDark) 14.dp else 8.dp,
                             shape = summaryShape,
@@ -1112,7 +1116,12 @@ fun ItineraryResultScreen(
             // Day tabs (web only shows one day at a time; native previously stacked all days)
             if (plan.dayPlans.size > 1) {
                 item {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         plan.dayPlans.forEach { dp ->
                             val isSelected = selectedDay == dp.dayNumber
                             Box(
@@ -1147,7 +1156,9 @@ fun ItineraryResultScreen(
                         val day = plan.dayPlans.getOrNull(dayIdx) ?: return@InteractiveCoverContent
                         val dayImages = resolvedImagesByDay[day.dayNumber].orEmpty()
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
@@ -1231,7 +1242,7 @@ fun ItineraryResultScreen(
                     onClick = { onViewDestination(plan.destinationId) },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
                 ) {
                     Text("Explore ${plan.destinationName} Full Guide", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -1241,7 +1252,7 @@ fun ItineraryResultScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp)
                         .clip(RoundedCornerShape(50))
                         .background(TerracottaPrimary)
                         .clickable {

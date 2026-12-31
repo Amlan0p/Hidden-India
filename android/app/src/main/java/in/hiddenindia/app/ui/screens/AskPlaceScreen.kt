@@ -40,9 +40,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import `in`.hiddenindia.app.ui.components.GlassSelectorOption
+import `in`.hiddenindia.app.ui.components.GlassSelectorSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -462,23 +462,48 @@ fun AskPlaceScreen(
                         )
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                     }
-                    DropdownMenu(
-                        expanded = locationMenuOpen,
-                        onDismissRequest = { locationMenuOpen = false },
-                        containerColor = if (isDark) Color(0xFF0E1224) else Color.White,
-                        modifier = Modifier.heightIn(max = 360.dp)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("All India (Pan-India Travel)") },
-                            onClick = { viewModel.selectedDestination.value = null; locationMenuOpen = false }
-                        )
-                        allDestinations.forEach { dest ->
-                            DropdownMenuItem(
-                                text = { Text("${dest.name}, ${dest.state}") },
-                                onClick = { viewModel.selectedDestination.value = dest; locationMenuOpen = false }
-                            )
+                    if (locationMenuOpen) {
+                        val chatLocationOptions = remember(allDestinations) {
+                            buildList {
+                                add(
+                                    GlassSelectorOption(
+                                        key = "__ALL_INDIA__",
+                                        title = "All India",
+                                        subtitle = "Pan-India travel guidance",
+                                        searchTerms = "all india pan india",
+                                        isAllOption = true
+                                    )
+                                )
+                                allDestinations.forEach { dest ->
+                                    add(
+                                        GlassSelectorOption(
+                                            key = dest.id,
+                                            title = dest.name,
+                                            subtitle = listOf(dest.state, dest.region)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" • "),
+                                            searchTerms = "${dest.name} ${dest.state} ${dest.region}"
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        GlassSelectorSheet(
+                            title = "Chat Context",
+                            subtitle = "Focus answers on a place or all of India",
+                            options = chatLocationOptions,
+                            selectedKey = destination?.id ?: "__ALL_INDIA__",
+                            searchPlaceholder = "Search destination, state, or region…",
+                            emptyText = "No matching destinations found",
+                            isDark = isDark,
+                            onDismiss = { locationMenuOpen = false },
+                            onSelect = { option ->
+                                viewModel.selectedDestination.value =
+                                    if (option.key == "__ALL_INDIA__") null
+                                    else allDestinations.find { it.id == option.key }
+                                locationMenuOpen = false
+                            }
+                        )
                     }
                 }
             }

@@ -3,11 +3,13 @@ package `in`.hiddenindia.app.ui.components
 import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
@@ -41,19 +43,28 @@ class SpeechController internal constructor(private val tts: TextToSpeech) {
 fun rememberSpeechController(): SpeechController? {
     val context = LocalContext.current
     var controller by remember { mutableStateOf<SpeechController?>(null) }
-    var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    val ttsHolder = remember { arrayOfNulls<TextToSpeech>(1) }
 
-    DisposableEffect(Unit) {
+    // Defer TTS service binding until after the 260ms page slide-in finishes so opening
+    // Language Assistant / Culture Lexicon never stalls on the main thread.
+    LaunchedEffect(Unit) {
+        delay(320L)
         val instance = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 // no-op: language is set per-utterance in speak()
             }
         }
-        ttsInstance = instance
+        ttsHolder[0] = instance
         controller = SpeechController(instance)
+    }
+
+    DisposableEffect(Unit) {
         onDispose {
-            instance.stop()
-            instance.shutdown()
+            ttsHolder[0]?.let { instance ->
+                instance.stop()
+                instance.shutdown()
+            }
+            ttsHolder[0] = null
         }
     }
     return controller

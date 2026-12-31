@@ -87,6 +87,7 @@ import `in`.hiddenindia.app.ui.theme.GlassBlue
 import `in`.hiddenindia.app.ui.theme.GlassGradientButton
 import `in`.hiddenindia.app.ui.theme.HiddenIndiaTheme
 import `in`.hiddenindia.app.ui.theme.ThemeController
+import `in`.hiddenindia.app.ui.theme.glassTransitionBackdrop
 import `in`.hiddenindia.app.ui.theme.rememberThemeController
 import `in`.hiddenindia.app.ui.viewmodel.AuthState
 import `in`.hiddenindia.app.ui.viewmodel.AuthViewModel
@@ -527,108 +528,171 @@ fun AppNavigationHost(
                     val dest = viewModel.allDestinations.collectAsState().value.find { it.id == destId }
                         ?: selectedDestination
 
-                    if (dest != null) {
-                        DestinationDetailScreen(
-                            destination = dest,
-                            viewModel = viewModel,
-                            authViewModel = authViewModel,
-                            onBack = { navController.popBackStack() },
-                            onPlanTrip = { destination ->
-                                viewModel.selectedDestination.value = destination
-                                navigateToTab(Screen.TripPlanner.route)
-                            },
-                            onAskAi = { destination ->
-                                viewModel.selectedDestination.value = destination
-                                navController.navigate("chat")
-                            },
-                            isOfflineOnly = isOfflineOnly
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        if (dest != null) {
+                            DestinationDetailScreen(
+                                destination = dest,
+                                viewModel = viewModel,
+                                authViewModel = authViewModel,
+                                onBack = { navController.popBackStack() },
+                                onPlanTrip = { destination ->
+                                    viewModel.selectedDestination.value = destination
+                                    navigateToTab(Screen.TripPlanner.route)
+                                },
+                                onAskAi = { destination ->
+                                    viewModel.selectedDestination.value = destination
+                                    navController.navigate("chat")
+                                },
+                                isOfflineOnly = isOfflineOnly
+                            )
+                        }
                     }
                 }
 
                 composable("itinerary_result") {
-                    ItineraryResultScreen(
-                        viewModel = viewModel,
-                        authViewModel = authViewModel,
-                        onBack = { navController.popBackStack() },
-                        onViewDestination = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId")
-                        },
-                        onViewOnMap = { destinationId, markerId, lat, lng ->
-                            viewModel.pendingMapFocus.value = MainViewModel.MapFocusRequest(
-                                destinationId = destinationId,
-                                markerId = markerId,
-                                lat = lat,
-                                lng = lng,
-                                section = "ALL"
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
                             )
-                            navigateToTab(Screen.MapExplorer.route, offline = false)
-                        }
-                    )
+                    ) {
+                        ItineraryResultScreen(
+                            viewModel = viewModel,
+                            authViewModel = authViewModel,
+                            onBack = { navController.popBackStack() },
+                            onViewDestination = { destId ->
+                                viewModel.selectDestinationById(destId)
+                                navController.navigate("detail/$destId")
+                            },
+                            onViewOnMap = { destinationId, markerId, lat, lng ->
+                                viewModel.pendingMapFocus.value = MainViewModel.MapFocusRequest(
+                                    destinationId = destinationId,
+                                    markerId = markerId,
+                                    lat = lat,
+                                    lng = lng,
+                                    section = "ALL"
+                                )
+                                navigateToTab(Screen.MapExplorer.route, offline = false)
+                            }
+                        )
+                    }
                 }
 
                 composable(Screen.Favorites.route) {
-                    FavoritesScreen(
-                        viewModel = viewModel,
-                        authViewModel = authViewModel,
-                        onOpenDestination = { destId ->
-                            viewModel.selectDestinationById(destId)
-                            navController.navigate("detail/$destId")
-                        },
-                        onOpenDiscover = { navigateToTab(Screen.Discover.route) },
-                        onOpenPlanner = { navigateToTab(Screen.TripPlanner.route) },
-                        onOpenItinerary = { itineraryId ->
-                            val saved = authViewModel.savedItineraries.value.find { it.id == itineraryId }
-                            if (saved != null) {
-                                viewModel.currentItinerary.value = saved
-                                navController.navigate("itinerary_result")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        FavoritesScreen(
+                            viewModel = viewModel,
+                            authViewModel = authViewModel,
+                            onOpenDestination = { destId ->
+                                viewModel.selectDestinationById(destId)
+                                navController.navigate("detail/$destId")
+                            },
+                            onOpenDiscover = { navigateToTab(Screen.Discover.route) },
+                            onOpenPlanner = { navigateToTab(Screen.TripPlanner.route) },
+                            onOpenItinerary = { itineraryId ->
+                                val saved = authViewModel.savedItineraries.value.find { it.id == itineraryId }
+                                if (saved != null) {
+                                    viewModel.currentItinerary.value = saved
+                                    navController.navigate("itinerary_result")
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 composable("emergency") {
-                    EmergencySOSScreen(
-                        onBack = {
-                            if (!navController.popBackStack()) {
-                                navigateToTab(Screen.Discover.route)
-                            }
-                        },
-                        viewModel = viewModel
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        EmergencySOSScreen(
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navigateToTab(Screen.Discover.route)
+                                }
+                            },
+                            viewModel = viewModel
+                        )
+                    }
                 }
 
                 composable("responsible_tourism") {
-                    ResponsibleTourismScreen(
-                        onBack = {
-                            if (!navController.popBackStack()) {
-                                navigateToTab(Screen.Discover.route)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        ResponsibleTourismScreen(
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navigateToTab(Screen.Discover.route)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 composable("chat") {
-                    AskPlaceScreen(
-                        viewModel = viewModel,
-                        onBack = {
-                            if (!navController.popBackStack()) {
-                                navigateToTab(Screen.Discover.route)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        AskPlaceScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navigateToTab(Screen.Discover.route)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 composable("translator") {
-                    TranslatorScreen(
-                        viewModel = viewModel,
-                        onBack = {
-                            if (!navController.popBackStack()) {
-                                navigateToTab(Screen.Discover.route)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassTransitionBackdrop(
+                                isDark = themeController.isDark,
+                                isActive = { transition.isRunning }
+                            )
+                    ) {
+                        TranslatorScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navigateToTab(Screen.Discover.route)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
