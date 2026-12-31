@@ -58,9 +58,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import `in`.hiddenindia.app.ui.components.HandleOnlyBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -996,7 +995,6 @@ private fun TranslationInsightRow(
 /**
  * Sleek searchable Midnight Glass language picker bottom sheet replacing the plain DropdownMenu.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LanguagePickerBottomSheet(
     title: String,
@@ -1007,7 +1005,6 @@ private fun LanguagePickerBottomSheet(
     onDismiss: () -> Unit,
     onSelect: (SupportedLanguage) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
 
     val filtered = remember(languages, query) {
@@ -1018,26 +1015,15 @@ private fun LanguagePickerBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    HandleOnlyBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = if (isDark) Color(0xFF0A0D18) else Color(0xFFFFFFFF),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2))
-            )
-        }
+        dragHandleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1100,24 +1086,27 @@ private fun LanguagePickerBottomSheet(
                     modifier = Modifier.size(18.dp)
                 )
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    val langSearchStyle = TextStyle(
+                        fontFamily = Inter,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
                         cursorBrush = SolidColor(accent),
-                        textStyle = TextStyle(
-                            fontFamily = Inter,
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
+                        textStyle = langSearchStyle,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (query.isEmpty()) {
                         Text(
                             text = "Search language or native script…",
-                            fontFamily = Inter,
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            style = langSearchStyle.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            ),
+                            maxLines = 1
                         )
                     }
                 }
@@ -1151,6 +1140,7 @@ private fun LanguagePickerBottomSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                     contentPadding = PaddingValues(bottom = 8.dp)

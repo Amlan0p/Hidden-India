@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,12 +25,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -75,7 +69,6 @@ data class GlassSelectorOption(
  * Unified Midnight Glass searchable selector bottom sheet replacing plain Material3 DropdownMenus.
  * Matches the aesthetic of Discover's StatePickerBottomSheet and Translator's LanguagePickerSheet.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlassSelectorSheet(
     title: String,
@@ -92,7 +85,6 @@ fun GlassSelectorSheet(
     showSearch: Boolean = options.size > 6,
     isDark: Boolean = LocalHiddenIndiaIsDark.current
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
 
     val filtered = remember(options, query) {
@@ -101,26 +93,15 @@ fun GlassSelectorSheet(
         else options.filter { it.searchTerms.contains(q, ignoreCase = true) }
     }
 
-    ModalBottomSheet(
+    HandleOnlyBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = if (isDark) Color(0xFF0A0D18) else Color(0xFFFFFFFF),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2))
-            )
-        }
+        dragHandleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -262,6 +243,7 @@ fun GlassSelectorSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                     contentPadding = PaddingValues(bottom = 8.dp)

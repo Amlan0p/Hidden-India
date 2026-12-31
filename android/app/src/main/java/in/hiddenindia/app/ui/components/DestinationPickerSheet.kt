@@ -24,11 +24,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,14 +52,12 @@ import `in`.hiddenindia.app.ui.theme.PlayfairDisplay
  * dropdown-anchored popover doesn't translate to a phone, so this uses a bottom sheet —
  * same search box + state/category quick-filter row + scrollable option list content.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DestinationPickerSheet(
     destinations: List<Destination>,
     selectedId: String?,
     states: List<String>,
     categories: List<String>,
-    sheetState: SheetState,
     onDismiss: () -> Unit,
     onSelect: (Destination) -> Unit
 ) {
@@ -87,9 +82,8 @@ fun DestinationPickerSheet(
     val isDark = `in`.hiddenindia.app.ui.theme.LocalHiddenIndiaIsDark.current
     val sheetBg = if (isDark) androidx.compose.ui.graphics.Color(0xFF0B0F1E) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
 
-    ModalBottomSheet(
+    HandleOnlyBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         containerColor = sheetBg,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -167,7 +161,12 @@ fun DestinationPickerSheet(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 420.dp)
+            ) {
                 items(filtered, key = { it.id }) { dest ->
                     val isSelected = dest.id == selectedId
                     Row(

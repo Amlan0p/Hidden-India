@@ -88,9 +88,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import `in`.hiddenindia.app.ui.components.HandleOnlyBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -1414,7 +1413,6 @@ private fun LoadMoreDestinationsButton(
 /**
  * Sleek Midnight Glass searchable State & UT picker bottom sheet for the Discover feed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StatePickerBottomSheet(
     states: List<String>,
@@ -1424,7 +1422,6 @@ private fun StatePickerBottomSheet(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
 
     val filtered = remember(states, query) {
@@ -1436,26 +1433,15 @@ private fun StatePickerBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    HandleOnlyBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = if (isDark) Color(0xFF0A0D18) else Color(0xFFFFFFFF),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2))
-            )
-        }
+        dragHandleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFCBD4F2)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1574,6 +1560,7 @@ private fun StatePickerBottomSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                     contentPadding = PaddingValues(bottom = 8.dp)

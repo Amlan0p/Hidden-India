@@ -48,7 +48,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -181,7 +180,6 @@ fun TripPlannerScreen(
         }
     }
     var sheetOpen by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var days by remember { mutableStateOf(3) }
     var budgetStyle by remember { mutableStateOf("Moderate") }
@@ -203,7 +201,6 @@ fun TripPlannerScreen(
             selectedId = selectedDestination?.id,
             states = states,
             categories = categories,
-            sheetState = sheetState,
             onDismiss = { sheetOpen = false },
             onSelect = { selectedDestination = it; sheetOpen = false }
         )

@@ -43,13 +43,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import `in`.hiddenindia.app.ui.components.GlassSelectorOption
 import `in`.hiddenindia.app.ui.components.GlassSelectorSheet
+import `in`.hiddenindia.app.ui.components.HandleOnlyBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -660,13 +659,11 @@ fun AskPlaceScreen(
 
     // ---- Conversation History Bottom Sheet ----
     if (showHistorySheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        HandleOnlyBottomSheet(
             onDismissRequest = { showHistorySheet = false },
-            sheetState = sheetState,
             containerColor = if (isDark) Color(0xFF0C1020) else Color(0xFFF3F6FE)
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -696,7 +693,7 @@ fun AskPlaceScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(chatHistory, key = { it.id }) { conv ->

@@ -73,7 +73,7 @@ Popular travel apps repeatedly funnel visitors toward the same crowded hotspots.
 ```mermaid
 flowchart TB
     subgraph Android["Android App (Kotlin + Jetpack Compose)"]
-        UI["16 Screens · 6-Tab Bottom Nav<br/>Light & AMOLED Dark Themes"]
+        UI["16 Screens · 5-Tab Bottom Nav<br/>Light & AMOLED Dark Themes"]
         Assets["Bundled Offline Assets<br/>167 Destinations · 17 Languages · SQLite DB · Leaflet"]
         Sec["EncryptedSharedPreferences<br/>Retrofit + OkHttp + Offline Tile Cache"]
     end
@@ -115,14 +115,13 @@ flowchart TB
 
 | Bottom Tab | Screen | Purpose |
 | :--- | :--- | :--- |
-| **Discover** | `HomeScreen` | Featured destinations, quick search, category browse |
+| **Discover** | `HomeScreen` | Featured destinations, quick search, category browse, floating animated **Ask AI** button |
 | **Plan** | `TripPlannerScreen` | Build and save Haversine-grounded multi-day itineraries |
-| **Ask AI** | `AskPlaceScreen` | Domain-scoped India heritage & travel chat companion |
 | **Map** | `InteractiveMapScreen` | Live GPS Leaflet map with online/offline tile mode |
 | **Offline** | `OfflineVaultScreen` | Cached destination packs, offline maps & quick tools |
-| **Saved** | `FavoritesScreen` | Synced favorite destinations & saved trips |
+| **Profile** | `ProfileScreen` | Account hub, themes, saved gems & trips, quick settings |
 
-Additional flows: `Welcome`, `Login`, `Signup`, `Discover` (filtered search results), `DestinationDetail`, `ItineraryResult`, `Translator`, `EmergencySOS`, `Profile`, and `ResponsibleTourism`.
+Additional flows: `Welcome`, `Login`, `Signup`, `Discover` (filtered search results), `AskPlace` (AI travel chat companion), `Favorites` (saved gems & trips), `DestinationDetail`, `ItineraryResult`, `Translator`, `EmergencySOS`, and `ResponsibleTourism`.
 
 ---
 
@@ -194,7 +193,7 @@ Hidden-India/
 │       ├── java/in/hiddenindia/app/
 │       │   ├── data/                   # Image/tile caches, DirectOsmEmergencyService, repositories
 │       │   ├── network/                # Retrofit API client, AuthInterceptor, Encrypted TokenStorage
-│       │   └── ui/                     # 16 Compose screens, 6-tab nav bar, dual theme, ViewModels
+│       │   └── ui/                     # 16 Compose screens, 5-tab nav bar, dual theme, ViewModels
 │       └── res/                        # Vector temple logo, splash screens, Playfair/Inter/JetBrains fonts
 └── backend/
     ├── server.ts                       # Express API (AI, geo, emergency, image proxy, conversations)
